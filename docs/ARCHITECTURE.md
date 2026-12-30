@@ -1,6 +1,6 @@
 # Architecture
 
-Steps 1 and 2 are built, with a basic terminal report. Steps 3 and 4 and the other reports are still a plan.
+Steps 1 to 3 are built, with terminal and JSON reports. Step 4 and the HTML report are still a plan.
 
 ## Overview
 
@@ -38,8 +38,7 @@ Git stores identical file content only once, as an object called a blob. LeakTra
 - A shallow clone has incomplete history. LeakTrail must detect this and warn the user.
 - Commits that no branch, tag or stash points to are not covered by the first version.
 - In a partial clone, file contents that were never downloaded cannot be scanned. LeakTrail does not download them. It counts them and warns the user.
-- If a file name contains a line break, only the part before it is shown, because that is all git lists.
-- When several files have identical content, only one of the paths is shown. Step 3 will add the others.
+- `git rev-list` gives one path for each blob, cut off at a line break. Step 3 finds all the full paths.
 
 ## 2. Detectors
 
@@ -56,12 +55,15 @@ Git stores identical file content only once, as an object called a blob. LeakTra
 
 ## 3. Context
 
-This step runs only for blobs that contain a finding, which keeps it fast.
+This step runs only when something was found.
 
-- `git log --all --find-object=<blob>` finds the commits that added or removed the blob.
-- The author, date and commit come from the earliest of those commits.
+- One pass of `git rev-list --all` and `git diff-tree` finds the commits that added the blobs with findings. Running `git log --find-object` for each blob would repeat that pass every time.
+- The author, date and commit come from the earliest of those commits. A commit always counts as later than its parents, whatever its date says.
+- In a shallow clone, everything in the oldest commit looks new. LeakTrail then says "in or before" and names no author.
+- `git ls-tree` lists the files at `HEAD`.
 - The secret is marked **still present** if it appears in the files at `HEAD`, and **history only** if it does not.
-- The same secret in several places becomes one finding with several locations.
+- The same secret in several places becomes one finding with several locations. If different rules matched it, the most severe one is shown.
+- If git cannot read part of the history, the findings are still reported, with a warning that their context is incomplete.
 
 "History only" does not mean safe. The secret must still be revoked.
 
@@ -96,6 +98,7 @@ A repository can be hostile. LeakTrail must:
 - only use git commands that never start external diff, text conversion or filter programs
 - never let git contact a remote, because the repository's own settings can choose the program used for that
 - never start a `git` program found inside the repository
+- switch off `core.fsmonitor`, a setting that names a program for git to run
 - ignore replacement objects and grafts, which can hide the real history
 - escape control characters in file names before printing them
 - keep rules simple enough that a crafted file cannot make matching hang
@@ -111,8 +114,8 @@ src/leaktrail/
   scanner.py      runs the detectors over the history
   detectors/      rule matching and randomness scoring
   rules/          rule files
-* context.py      commit, author and current status
+  context.py      commit, author and current status
   findings.py     finding model and masking
-  reports/        terminal output (JSON* and HTML*)
+  reports/        terminal and JSON output (HTML*)
 tests/
 ```

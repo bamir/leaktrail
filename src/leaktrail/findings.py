@@ -6,20 +6,42 @@ from leaktrail.detectors import MASK
 from leaktrail.detectors.rules import Rule
 
 
+@dataclass(frozen=True)
+class Origin:
+    """The first appearance of a secret in the history."""
+
+    commit: str | None  # None when it was only found in a tag message
+    author: str | None
+    email: str | None
+    date: str | None  # ISO 8601
+    # False when older history is missing, so it may have been added earlier.
+    exact: bool = True
+
+
+@dataclass(frozen=True)
+class Location:
+    """One place where a secret was found."""
+
+    kind: str  # "file", "commit message" or "tag message"
+    object_id: str
+    path: str
+    line: int
+    commit: str | None  # the first commit with this content at this path
+    still_present: bool | None  # None when it is not known
+
 
 @dataclass(frozen=True)
 class Finding:
-    """One place where a secret was found. Never holds the raw value."""
+    """One secret, with every place it was found. Never holds the raw value."""
 
     rule_id: str
     name: str
     severity: str
     confidence: str
     masked: str
-    kind: str
-    object_id: str
-    path: str
-    line: int
+    still_present: bool | None  # in the files at HEAD; None when not known
+    introduced: Origin | None
+    locations: tuple[Location, ...]
     fix: tuple[str, ...]
 
 

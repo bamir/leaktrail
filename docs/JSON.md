@@ -1,0 +1,30 @@
+# JSON output
+
+`leaktrail scan --format json` prints one JSON object. Secrets are masked, as in every report. Author names and email addresses are included, so think before sharing the output.
+
+`format_version` goes up when a field is removed or changes its meaning. New fields can appear at any time.
+
+| Field | Meaning |
+|---|---|
+| `format_version` | Version of this format, currently 1 |
+| `leaktrail_version` | Version of LeakTrail that made the report |
+| `scan.files`, `scan.messages` | File versions, and commit and tag messages, that were scanned |
+| `scan.skipped_binary`, `scan.skipped_large`, `scan.missing` | What was not scanned |
+| `scan.is_shallow` | `true` if this copy has incomplete history |
+| `scan.context_complete` | `false` if git could not read who added the secrets, or the current files |
+| `findings` | One entry for each different secret, most severe first |
+
+Each finding has:
+
+| Field | Meaning |
+|---|---|
+| `rule_id`, `name`, `severity`, `confidence`, `fix` | From the [detection rule](RULES.md) |
+| `masked` | The secret with everything but a public prefix hidden |
+| `still_present` | `true` if it is in the files at `HEAD`, `false` if it is only in the history, `null` if unknown |
+| `introduced` | The first appearance: `commit`, `author`, `email`, `date` (ISO 8601) and `exact`. `null` if unknown |
+| `locations` | Every place it was found: `kind`, `path`, `line`, `object_id`, `commit` and `still_present` |
+
+- `exact` is `false` when older history is missing. The secret may then have been added before that commit, so `author` and `email` are `null`.
+- `introduced.commit` is `null` when the secret is only in a tag message. The author is then whoever made the tag.
+- `object_id` is the file version, commit or tag that holds the secret. `git show` with this id prints the real secret.
+- A location's `commit` is the first one that had this content at this path.

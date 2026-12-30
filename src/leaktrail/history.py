@@ -7,13 +7,15 @@ objects. Nothing here checks out files, runs hooks or contacts a remote.
 import os
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import IO
 
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 _BINARY_CHECK_BYTES = 8000
 _MAX_ERROR_BYTES = 2000
+_CHUNK_BYTES = 64 * 1024
 
 # Variables that would point git at a different repository than the one asked
 # for. They are set, for example, when LeakTrail is started from a git hook.
@@ -97,6 +99,111 @@ class Repository:
         finally:
             _stop(contents)
 
+    def changes(
+        self, files: Collection[str]
+    ) -> Iterator[tuple[int, str, list[tuple[str, str]]]]:
+        """Yield (position, commit, [(file version, path), ...]), oldest first.
+
+        Every commit is listed, but only with the given file versions that it
+        added. A commit always comes after its parents.
+        """
+        errors = tempfile.TemporaryFile()
+        listing = self._start(
+            "rev-list", "--all", "--missing=print", "--date-order", "--reverse",
+            stderr=errors,
+        )
+        # Unlike git log, diff-tree ignores the settings that make git start a
+        # program to check signatures.
+        details = self._start(
+            "diff-tree", "--stdin", "--always", "--root", "-r", "-c", "--raw", "-z",
+            "--no-abbrev", "--no-renames", "--no-relative", "--no-ext-diff",
+            "--no-textconv",
+            stdin=listing.stdout,
+            stderr=subprocess.DEVNULL,
+        )
+        listing.stdout.close()
+        position, commit = -1, ""
+        found: list[tuple[str, str]] = []
+        try:
+            fields = _split(details.stdout)
+            for entry in fields:
+                if not entry.startswith(b":"):
+                    if commit:
+                        yield position, commit, found
+                    # A missing commit is printed on a line of its own before it.
+                    commit = entry.rpartition(b"\n")[2].decode()
+                    position, found = position + 1, []
+                    continue
+                path = next(fields, b"")
+                # ":modes ids status", with one colon, mode and id per parent.
+                # The last id is the content after the commit.
+                object_id = entry.split(b" ")[-2].decode()
+                if object_id in files:
+                    found.append((object_id, path.decode("utf-8", "replace")))
+            if listing.wait() != 0:
+                errors.seek(0)
+                raise HistoryError(_describe(errors.read(_MAX_ERROR_BYTES)))
+            if details.wait() != 0:
+                raise HistoryError("git stopped while reading the changes")
+            if commit:
+                yield position, commit, found
+        finally:
+            _stop(details)
+            _stop(listing)
+            errors.close()
+
+    def current_paths(self, files: Collection[str]) -> dict[str, set[str]]:
+        """Return the paths at HEAD of each given file version that is there."""
+        paths: dict[str, set[str]] = {}
+        try:
+            self._run("rev-parse", "--verify", "--quiet", "HEAD")
+        except HistoryError:
+            # Nothing has been committed on this branch yet. If HEAD does not
+            # even name a branch, it is damaged, and this raises an error.
+            self._run("symbolic-ref", "--quiet", "HEAD")
+            return paths
+        listing = self._start(
+            "ls-tree", "-r", "-z", "--full-tree", "HEAD", stderr=subprocess.DEVNULL
+        )
+        try:
+            for entry in _split(listing.stdout):
+                details, _, path = entry.partition(b"\t")
+                object_id = details.split(b" ")[2].decode()
+                if object_id in files:
+                    paths.setdefault(object_id, set()).add(
+                        path.decode("utf-8", "replace")
+                    )
+            if listing.wait() != 0:
+                raise HistoryError("git could not list the current files")
+        finally:
+            _stop(listing)
+        return paths
+
+    def headers(self, object_ids: Collection[str]) -> dict[str, bytes]:
+        """Return the header (author, date, ...) of each commit or tag."""
+        if not object_ids:
+            return {}
+        contents = self._start(
+            "cat-file", "--batch", stdin=subprocess.PIPE, stderr=subprocess.DEVNULL
+        )
+        try:
+            return {
+                object_id: _request(contents, object_id).partition(b"\n\n")[0]
+                for object_id in object_ids
+            }
+        finally:
+            _stop(contents)
+
+    def shallow_boundary(self) -> frozenset[str]:
+        """The commits of a shallow clone whose parents are missing."""
+        if not self.is_shallow:
+            return frozenset()
+        name = self._run("rev-parse", "--git-path", "shallow").rstrip(b"\r\n")
+        try:
+            return frozenset((self.path / os.fsdecode(name)).read_text("ascii").split())
+        except (OSError, ValueError):
+            raise HistoryError("could not read where the history was cut off") from None
+
     def _list_objects(self, stats: ReadStats) -> Iterator[tuple[str, str, int, str]]:
         """Yield (type, id, size, path) for everything a branch or tag reaches."""
         # Errors go to a file. A pipe that nobody reads while the listing runs
@@ -142,6 +249,8 @@ class Repository:
             "--no-pager",
             # Ignoring grafts makes git print a long hint that hides real errors.
             "-c", "advice.graftFileDeprecated=false",
+            # The repository can name a program here, and diff-tree would run it.
+            "-c", "core.fsmonitor=false",
             "-C", os.fspath(self.path),
             *arguments,
         ]
@@ -229,6 +338,14 @@ def _request(process: subprocess.Popen, object_id: str) -> bytes:
     if len(data) != size:
         raise HistoryError(f"git could not read object {object_id}")
     return data
+
+
+def _split(stream: IO[bytes]) -> Iterator[bytes]:
+    """Yield the pieces of a stream in which each one ends with a zero byte."""
+    rest = b""
+    while chunk := stream.read(_CHUNK_BYTES):
+        *pieces, rest = (rest + chunk).split(b"\0")
+        yield from pieces
 
 
 def _decode(data: bytes) -> str | None:
