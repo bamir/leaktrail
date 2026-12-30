@@ -36,8 +36,10 @@ class Detector:
         return matches
 
     def redact(self, text: str) -> str:
-        """Hide known secrets in text that will be shown, such as a file name."""
-        for match in reversed(self.find(text)):
+        """Hide secrets in text that will be shown, such as a file name."""
+        # Read it like a configuration file, so that a password without quotes
+        # is hidden too. Hiding too much is better than showing a secret.
+        for match in reversed(self.find(text, ".env")):
             text = text[: match.start] + MASK + text[match.end :]
         return text
 

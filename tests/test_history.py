@@ -1,3 +1,4 @@
+import io
 import os
 import subprocess
 
@@ -219,3 +220,20 @@ def test_broken_branch_is_not_ignored(repo):
     else:
         # Newer versions of git list the commit as missing instead of stopping.
         assert stats.missing == 1
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 7, 100])
+def test_records_are_joined_across_reads(monkeypatch, size):
+    monkeypatch.setattr(history, "_CHUNK_BYTES", size)
+    records = [b"first", b"", b"a longer one", b"x"]
+    stream = io.BytesIO(b"".join(record + b"\0" for record in records))
+    assert list(history._split(stream)) == records
+
+
+def test_damaged_head_is_not_an_empty_branch(repo):
+    repo.write("file.txt", "text")
+    repo.commit("Add")
+    opened = Repository(repo.path)
+    (repo.path / ".git" / "refs" / "heads" / "main").write_bytes(b"garbage\n")
+    with pytest.raises(HistoryError):
+        opened.current_paths({"any"})

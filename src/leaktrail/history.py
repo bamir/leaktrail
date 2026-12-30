@@ -158,7 +158,10 @@ class Repository:
         try:
             self._run("rev-parse", "--verify", "--quiet", "HEAD")
         except HistoryError:
-            return paths  # nothing has been committed on this branch yet
+            # Nothing has been committed on this branch yet. If HEAD does not
+            # even name a branch, it is damaged, and this raises an error.
+            self._run("symbolic-ref", "--quiet", "HEAD")
+            return paths
         listing = self._start(
             "ls-tree", "-r", "-z", "--full-tree", "HEAD", stderr=subprocess.DEVNULL
         )

@@ -181,6 +181,36 @@ def test_secret_only_in_a_tag_message(repo):
     assert "in a tag message" in terminal.render(result)
 
 
+def test_tag_without_a_tagger_has_an_unknown_origin(repo):
+    head = commit(repo, "Start")
+    repo.write("tag", f"object {head}\ntype commit\ntag v0\n\n{SECRET}\n")
+    made = repo.git("hash-object", "--literally", "-t", "tag", "-w", "tag")
+    repo.git("update-ref", "refs/tags/v0", made)
+    result = scan(repo.path)
+    assert only(result).introduced is None
+    assert "added by: unknown" in terminal.render(result)
+
+
+def test_messages_of_commits_without_changes_keep_their_order(repo):
+    commit(repo, "Start")
+    repo.git("checkout", "-q", "-b", "other")
+    repo.write("b.txt", "b")
+    commit(repo, "Other", day=2)
+    repo.git("checkout", "-q", "main")
+    repo.write("a.txt", "a")
+    commit(repo, "Main", day=3)
+    repo.git("merge", "-q", "--no-commit", "other")
+    merge = commit(repo, f"Merge {SECRET}", "Mia", day=4)
+    empty = commit(repo, f"Empty {OTHER}", "Eli", day=5)
+    commit(repo, "Also empty", day=6)
+    repo.write("c.txt", f"{SECRET}\n{OTHER}")
+    commit(repo, "Files", "Fay", day=7)
+    last = commit(repo, "Last " + "ghp_" + fakes.chars(fakes.ALPHANUMERIC, 36, "x"),
+                  "Lou", day=8)
+    origins = {f.introduced.commit for f in scan(repo.path).findings}
+    assert origins == {merge, empty, last}
+
+
 def test_shallow_clone_does_not_blame_the_oldest_commit(repo, tmp_path):
     repo.write("a.txt", SECRET)
     commit(repo, "Add", "Ana")
@@ -231,6 +261,7 @@ def test_findings_are_kept_when_the_context_cannot_be_read(repo, monkeypatch, ca
 
     repo.write("a.txt", SECRET)
     commit(repo, f"Add {SECRET}")
+    repo.git("tag", "-a", "v1", "-m", SECRET)  # its tagger is not to blame
     monkeypatch.setattr(Repository, "changes", fail)
     monkeypatch.setattr(Repository, "current_paths", fail)
     result = scan(repo.path)
@@ -287,6 +318,14 @@ def test_author_cannot_control_the_terminal_or_leak_a_secret(repo):
     assert "\x1b" not in shown
     assert OTHER.lower() not in shown.lower()
     assert MASK in only(result).introduced.author
+
+
+def test_password_in_an_author_name_is_hidden(repo):
+    word = "Tr0ub4" + "dor&3"
+    repo.write("a.txt", SECRET)
+    commit(repo, "Add", f"password: {word}")
+    result = scan(repo.path)
+    assert word not in terminal.render(result) + json_report.render(result)
 
 
 @pytest.mark.parametrize("moment", ["99999999999999999999 +0000", "0 +9999", "x"])

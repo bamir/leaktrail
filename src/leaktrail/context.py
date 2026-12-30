@@ -38,7 +38,7 @@ class Context:
     def describe(self, places: list[Place]) -> tuple[Origin | None, tuple[Location, ...]]:
         """Return where a secret first appeared, and everywhere it was found."""
         found = [entry for place in places for entry in self._locate(place)]
-        # A tag has no position, so it only counts when no commit is known.
+        # A tag has no position, so it only counts when nothing else was found.
         first = min(
             (entry for entry in found if entry[0] is not None),
             key=lambda entry: entry[0],
@@ -47,9 +47,10 @@ class Context:
         if first is not None:
             location = first[1]
             origin = self._origin(location.commit, location.commit, location.kind)
+        elif all(place.kind == "tag message" for place in places):
+            origin = self._origin(places[0].object_id, None, places[0].kind)
         else:
-            tag = next((place for place in places if place.kind == "tag message"), None)
-            origin = self._origin(tag.object_id, None, tag.kind) if tag else None
+            origin = None
 
         found.sort(
             key=lambda entry: (
@@ -100,7 +101,10 @@ class Context:
         header = self.headers.get(object_id)
         if header is None:
             return None
-        author, email, date = _parse_person(header)
+        person = _parse_person(header)
+        if person is None:
+            return None
+        author, email, date = person
         # Everything in the oldest commit of a shallow clone looks new there,
         # so naming its author could blame the wrong person.
         if kind == "file" and object_id in self.boundary:
@@ -149,8 +153,11 @@ def load(
     return context
 
 
-def _parse_person(header: bytes) -> tuple[str, str, str | None]:
-    """Return (name, email, date) from the header of a commit or tag."""
+def _parse_person(header: bytes) -> tuple[str, str, str | None] | None:
+    """Return (name, email, date) from the header of a commit or tag.
+
+    Tags made by very old versions of git do not name anyone.
+    """
     for line in header.split(b"\n"):
         if line.startswith((b"author ", b"tagger ")):
             person, _, moment = line.partition(b" ")[2].rpartition(b"> ")
@@ -160,7 +167,7 @@ def _parse_person(header: bytes) -> tuple[str, str, str | None]:
                 email.decode("utf-8", "replace").strip(),
                 _parse_date(moment),
             )
-    return "", "", None
+    return None
 
 
 def _parse_date(moment: bytes) -> str | None:
