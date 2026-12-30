@@ -3,9 +3,14 @@ import pytest
 
 import sample_repo
 from leaktrail.cli import main
-from leaktrail.findings import MASK, mask
+from leaktrail.detectors import MASK, generic
+from leaktrail.detectors.rules import load_rules
+from leaktrail.findings import mask
 from leaktrail.reports import terminal
 from leaktrail.scanner import scan
+
+
+RULES = {rule.id: rule for rule in load_rules()}
 
 
 @pytest.fixture(scope="module")
@@ -28,24 +33,27 @@ def test_no_raw_secret_in_any_output(sample, capsys):
     secrets = [s for examples in fakes.known_secrets().values() for _, s in examples]
     secrets += [secret for _, _, secret in fakes.generic_secrets()]
     for secret in secrets:
-        # Not even a part of it, apart from the first characters.
-        for start in range(4, len(secret) - 8):
+        # Not even a part of it, apart from a public prefix.
+        for start in range(len(secret) - 7):
             piece = secret[start : start + 8]
-            if len(set(piece)) > 4 and piece not in _public_text():
+            if len(set(piece)) > 4 and piece.lower() not in _public_text():
                 assert piece not in shown
 
 
 def _public_text():
-    # Prefixes that are the same for everyone, and may be in rule names.
-    return "github_pat_ sk_org_live_ xoxb-123412341234 pypi-AgEIcHlwaS5vcmc"
+    # Prefixes that are the same for everyone, and stay visible.
+    return " ".join(keyword for rule in RULES.values() for keyword in rule.keywords)
 
 
 def test_mask():
     long_key = "ghp_" + fakes.chars(fakes.ALPHANUMERIC, 36)
-    assert mask(long_key, "high") == "ghp_" + MASK
-    assert mask(long_key, "low") == MASK
-    assert mask("short1", "high") == MASK
-    assert mask("\nMIIE" + long_key, "high") == MASK
+    assert mask(long_key, RULES["github-token"]) == "ghp_" + MASK
+    # These formats have no public prefix, so every character is secret.
+    for rule_id in ("aws-secret-access-key", "azure-storage-key", "twilio-auth-token",
+                    "telegram-bot-token", "private-key", "password-in-url"):
+        secret = fakes.known_secrets()[rule_id][0][1]
+        assert mask(secret, RULES[rule_id]) == MASK
+    assert mask("password-1", generic.RULE) == MASK
 
 
 def test_secret_in_messages_and_file_name(tmp_path):
@@ -86,6 +94,14 @@ def test_skipped_and_missing_content_is_reported(tmp_path, capsys):
     output = capsys.readouterr().out
     assert "Skipped 1 binary files and 1 items above the size limit." in output
     assert "shallow clone" in output
+
+
+def test_very_small_size_limit_is_at_least_one_byte(tmp_path, capsys):
+    repo = sample_repo.SampleRepo(tmp_path)
+    repo.write("one-byte.txt", "x")
+    repo.commit("Add")
+    assert main(["scan", str(tmp_path), "--max-file-size", "0.0000001"]) == 0
+    assert "Scanned 1 file versions" in capsys.readouterr().out
 
 
 def test_scan_of_a_folder_without_git_fails(tmp_path, capsys):

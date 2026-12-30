@@ -31,7 +31,7 @@ fix = [
 | `id` | Yes | Unique name that never changes once released |
 | `name` | Yes | Name shown in reports |
 | `pattern` | Yes | Regular expression. The first group must capture only the secret |
-| `keywords` | Yes | Plain text checked first, ignoring upper and lower case, so the slower pattern runs only when needed |
+| `keywords` | Yes | Plain text checked first, ignoring upper and lower case, so the slower pattern runs only when needed. A keyword at the start of the secret stays visible in reports, so it must never contain part of the secret itself |
 | `severity` | Yes | `critical`, `high`, `medium` or `low` |
 | `confidence` | Yes | `high` for known formats, `low` for generic matches |
 | `min_entropy` | No | Minimum randomness score for the captured value, in bits per character |

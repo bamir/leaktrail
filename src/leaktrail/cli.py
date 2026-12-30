@@ -55,7 +55,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
     try:
-        result = scan(arguments.path, int(arguments.max_file_size * _MEGABYTE))
+        result = scan(arguments.path, max(1, int(arguments.max_file_size * _MEGABYTE)))
     except HistoryError as error:
         print(f"leaktrail: {terminal.escape(str(error))}", file=sys.stderr)
         return 2

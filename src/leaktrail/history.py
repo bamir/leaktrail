@@ -6,12 +6,14 @@ objects. Nothing here checks out files, runs hooks or contacts a remote.
 
 import os
 import subprocess
+import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 _BINARY_CHECK_BYTES = 8000
+_MAX_ERROR_BYTES = 2000
 
 # Variables that would point git at a different repository than the one asked
 # for. They are set, for example, when LeakTrail is started from a git hook.
@@ -55,7 +57,7 @@ class Repository:
         self.path = Path(path)
         if not self.path.is_dir():
             raise HistoryError(f"not a folder: {self.path}")
-        self._git = _find_git()
+        self._git = _find_git(_top_folder(self.path))
         self._environment = _git_environment()
         answer = self._run("rev-parse", "--is-shallow-repository")
         self.is_shallow = answer.strip() == b"true"
@@ -97,9 +99,11 @@ class Repository:
 
     def _list_objects(self, stats: ReadStats) -> Iterator[tuple[str, str, int, str]]:
         """Yield (type, id, size, path) for everything a branch or tag reaches."""
+        # Errors go to a file. A pipe that nobody reads while the listing runs
+        # could fill up and freeze git.
+        errors = tempfile.TemporaryFile()
         listing = self._start(
-            "rev-list", "--objects", "--all", "--missing=print",
-            stderr=subprocess.PIPE,
+            "rev-list", "--objects", "--all", "--missing=print", stderr=errors
         )
         # git copies the path through as %(rest), so no list is kept in memory.
         details = self._start(
@@ -122,17 +126,25 @@ class Repository:
                     int(size),
                     path.decode("utf-8", "replace"),
                 )
-            error = listing.stderr.read()
             if listing.wait() != 0:
-                raise HistoryError(_describe(error))
+                errors.seek(0)
+                raise HistoryError(_describe(errors.read(_MAX_ERROR_BYTES)))
             if details.wait() != 0:
                 raise HistoryError("git stopped while listing the history")
         finally:
             _stop(details)
             _stop(listing)
+            errors.close()
 
     def _command(self, arguments: tuple[str, ...]) -> list[str]:
-        return [self._git, "--no-pager", "-C", os.fspath(self.path), *arguments]
+        return [
+            self._git,
+            "--no-pager",
+            # Ignoring grafts makes git print a long hint that hides real errors.
+            "-c", "advice.graftFileDeprecated=false",
+            "-C", os.fspath(self.path),
+            *arguments,
+        ]
 
     def _start(self, *arguments: str, **streams) -> subprocess.Popen:
         return subprocess.Popen(
@@ -154,11 +166,20 @@ class Repository:
         return result.stdout
 
 
-def _find_git() -> str:
-    """Find git on PATH, never in the current folder.
+def _top_folder(path: Path) -> Path:
+    """The top of the repository that contains path, found without git."""
+    path = path.resolve()
+    for folder in (path, *path.parents):
+        if (folder / ".git").exists():
+            return folder
+    return path
 
-    Windows looks in the current folder first, which would run a git.exe
-    planted in the repository being scanned.
+
+def _find_git(repository: Path) -> str:
+    """Find git on PATH, but never inside the repository being scanned.
+
+    Windows also looks in the current folder, and PATH itself can contain a
+    folder of the repository. Either could hold a planted program.
     """
     name = "git.exe" if os.name == "nt" else "git"
     for folder in os.get_exec_path():
@@ -167,6 +188,8 @@ def _find_git() -> str:
             os.path.isabs(folder)
             and os.path.isfile(candidate)
             and os.access(candidate, os.X_OK)
+            and not Path(folder).resolve().is_relative_to(repository)
+            and not Path(candidate).resolve().is_relative_to(repository)
         ):
             return candidate
     raise HistoryError("git was not found. Install git and try again.")

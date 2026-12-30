@@ -1,13 +1,12 @@
 """Find secrets in a piece of text."""
 
-import bisect
-import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
 from leaktrail.detectors import filters, generic
 from leaktrail.detectors.rules import Rule, load_rules
-from leaktrail.findings import MASK
+
+MASK = "********"
 
 
 @dataclass(frozen=True)
@@ -27,10 +26,13 @@ class Detector:
     def find(self, text: str, path: str = "") -> list[Match]:
         """Return matches in order of position, at most one per piece of text."""
         matches: list[Match] = []
-        for match in self._known(text):
-            _add(matches, match)
-        for start, end in generic.find(text, path):
-            _add(matches, Match(generic.RULE, start, end, text[start:end]))
+        for found in self._known(text):
+            matches = _merge(matches, found)
+        for spans in generic.find(text, path):
+            matches = _merge(
+                matches,
+                (Match(generic.RULE, start, end, text[start:end]) for start, end in spans),
+            )
         return matches
 
     def redact(self, text: str) -> str:
@@ -39,28 +41,35 @@ class Detector:
             text = text[: match.start] + MASK + text[match.end :]
         return text
 
-    def _known(self, text: str) -> Iterator[Match]:
+    def _known(self, text: str) -> Iterator[Iterator[Match]]:
+        """Yield the matches of each rule that applies."""
         lowered = text.lower()
         for rule in self.rules:
-            if not any(keyword in lowered for keyword in rule.keywords):
-                continue
-            for found in re.finditer(rule.pattern, text):
-                secret = found.group(1)
-                if filters.entropy(secret) < rule.min_entropy:
-                    continue
-                if filters.is_placeholder(secret):
-                    continue
-                yield Match(rule, found.start(1), found.end(1), secret)
+            if any(keyword in lowered for keyword in rule.keywords):
+                yield _apply(rule, text)
 
 
-def _add(matches: list[Match], new: Match) -> None:
-    """Keep the first match for any piece of text. Specific rules run first.
+def _apply(rule: Rule, text: str) -> Iterator[Match]:
+    for found in rule.pattern.finditer(text):
+        secret = found.group(1)
+        if filters.entropy(secret) < rule.min_entropy:
+            continue
+        if filters.is_placeholder(secret):
+            continue
+        yield Match(rule, found.start(1), found.end(1), secret)
 
-    The list stays sorted and free of overlaps, so only the neighbors matter.
+
+def _merge(kept: list[Match], new: Iterable[Match]) -> list[Match]:
+    """Add new matches, except where they overlap one that is already kept.
+
+    Specific rules run first, so they win. Both inputs are in order of
+    position, which keeps this fast for a file with very many matches.
     """
-    index = bisect.bisect_left(matches, new.start, key=lambda match: match.start)
-    if index > 0 and matches[index - 1].end > new.start:
-        return
-    if index < len(matches) and matches[index].start < new.end:
-        return
-    matches.insert(index, new)
+    added = []
+    index = 0
+    for match in new:
+        while index < len(kept) and kept[index].end <= match.start:
+            index += 1
+        if index == len(kept) or kept[index].start >= match.end:
+            added.append(match)
+    return sorted(kept + added, key=lambda match: match.start) if added else kept

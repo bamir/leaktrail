@@ -68,32 +68,36 @@ RULE = Rule(
 )
 
 
-def find(text: str, path: str = "") -> Iterator[tuple[int, int]]:
-    """Yield the start and end of each likely secret."""
+def find(text: str, path: str = "") -> Iterator[Iterator[tuple[int, int]]]:
+    """Yield, for each way of writing a value, where likely secrets are."""
     lowered = text.lower()
     if not any(keyword in lowered for keyword in _KEYWORDS):
         return
-    patterns = [_QUOTED, _CONNECTION]
+    yield _apply(_QUOTED, text)
+    yield _apply(_CONNECTION, text)
     if _is_config(path):
-        patterns.append(_UNQUOTED)
-    for pattern in patterns:
-        for found in pattern.finditer(text):
-            if _HARMLESS_TAIL.search(found["tail"]):
-                continue
-            group = next(
-                name
-                for name in ("double", "single", "back", "value")
-                if found.groupdict().get(name) is not None
-            )
-            start, end = found.span(group)
-            if text[end - 1] == "\\":  # closing quote was escaped: \"value\"
-                end -= 1
-            if _is_likely_secret(
-                text[start:end],
-                is_password=found["password"] is not None,
-                is_quoted=group != "value",
-            ):
-                yield start, end
+        yield _apply(_UNQUOTED, text)
+
+
+def _apply(pattern: re.Pattern[str], text: str) -> Iterator[tuple[int, int]]:
+    """Yield the start and end of each likely secret, in order."""
+    for found in pattern.finditer(text):
+        if _HARMLESS_TAIL.search(found["tail"]):
+            continue
+        group = next(
+            name
+            for name in ("double", "single", "back", "value")
+            if found.groupdict().get(name) is not None
+        )
+        start, end = found.span(group)
+        if text[end - 1] == "\\":  # closing quote was escaped: \"value\"
+            end -= 1
+        if _is_likely_secret(
+            text[start:end],
+            is_password=found["password"] is not None,
+            is_quoted=group != "value",
+        ):
+            yield start, end
 
 
 def _is_config(path: str) -> bool:

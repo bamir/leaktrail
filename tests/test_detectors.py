@@ -120,6 +120,12 @@ def test_specific_rule_wins_over_the_generic_one():
     assert found(f'token = "{secret}"') == [("github-token", secret)]
 
 
+def test_matches_are_in_order_when_found_out_of_order():
+    late, early = "ab1cd2", "ef3gh4"
+    text = f';password={early};\n' * 3 + f'password="{late}"\n' * 3
+    assert [secret for _, secret in found(text)] == [early] * 3 + [late] * 3
+
+
 def test_several_secrets_in_one_file_are_all_found():
     examples = [examples[0] for examples in fakes.known_secrets().values()]
     text = "\n".join(text for text, _ in examples)

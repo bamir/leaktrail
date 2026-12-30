@@ -175,4 +175,43 @@ def test_git_is_never_taken_from_the_current_folder(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PATH", os.pathsep.join([".", ""]))
     with pytest.raises(HistoryError, match="git was not found"):
-        history._find_git()
+        history._find_git(tmp_path / "elsewhere")
+
+
+def test_git_is_never_taken_from_the_scanned_repository(repo, monkeypatch):
+    name = "git.exe" if os.name == "nt" else "git"
+    repo.write(f"tools/{name}", "planted")
+    (repo.path / "tools" / name).chmod(0o755)
+    repo.commit("Add")
+    monkeypatch.setenv(
+        "PATH", os.pathsep.join([str(repo.path / "tools"), os.environ["PATH"]])
+    )
+    assert "tools" not in Repository(repo.path)._git
+    assert "tools" not in Repository(repo.path / "tools")._git
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a shell script")
+def test_many_git_warnings_do_not_freeze_the_scan(repo, tmp_path, monkeypatch):
+    repo.write("file.txt", "text")
+    repo.commit("Add")
+    noisy = tmp_path / "bin" / "git"
+    noisy.parent.mkdir()
+    noisy.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in *rev-list*) head -c 300000 /dev/zero >&2;; esac\n'
+        f'exec "{Repository(repo.path)._git}" "$@"\n'
+    )
+    noisy.chmod(0o755)
+    monkeypatch.setenv(
+        "PATH", os.pathsep.join([str(noisy.parent), os.environ["PATH"]])
+    )
+    assert file_texts(read(repo)[0]) == ["text"]
+
+
+def test_error_shows_the_reason(repo):
+    repo.commit("Add")
+    (repo.path / ".git" / "refs" / "heads" / "broken").write_text("1" * 40 + "\n")
+    with pytest.raises(HistoryError) as error:
+        read(repo)
+    assert "broken" in str(error.value)
+    assert "graft" not in str(error.value)

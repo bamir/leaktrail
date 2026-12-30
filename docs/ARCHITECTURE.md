@@ -38,6 +38,7 @@ Git stores identical file content only once, as an object called a blob. LeakTra
 - A shallow clone has incomplete history. LeakTrail must detect this and warn the user.
 - Commits that no branch, tag or stash points to are not covered by the first version.
 - In a partial clone, file contents that were never downloaded cannot be scanned. LeakTrail does not download them. It counts them and warns the user.
+- If a file name contains a line break, only the part before it is shown, because that is all git lists.
 - When several files have identical content, only one of the paths is shown. Step 3 will add the others.
 
 ## 2. Detectors
@@ -82,7 +83,7 @@ All formats use the same list of findings. HTML reports are a single file that l
 ## Handling secrets safely
 
 - Raw values stay in memory only while scanning. They are never logged, cached or written to a report.
-- Masking happens when a finding is created, so no report can skip it.
+- Masking happens when a finding is created, so no report can skip it. Only a public prefix such as `ghp_` stays visible.
 - Plain hashes of secrets are not written to disk, because a hash of a weak password can be guessed. Duplicates are matched in memory with a random key that changes on every run.
 - Any future check for whether a key still works must be off by default, and must send the key only to its own provider.
 
@@ -94,7 +95,7 @@ A repository can be hostile. LeakTrail must:
 - call git with argument lists, never through a shell
 - only use git commands that never start external diff, text conversion or filter programs
 - never let git contact a remote, because the repository's own settings can choose the program used for that
-- never start a `git` program found in the current folder
+- never start a `git` program found inside the repository
 - ignore replacement objects and grafts, which can hide the real history
 - escape control characters in file names before printing them
 - keep rules simple enough that a crafted file cannot make matching hang

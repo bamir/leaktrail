@@ -4,7 +4,8 @@ import os
 from dataclasses import dataclass, field
 
 from leaktrail.detectors import Detector
-from leaktrail.findings import SEVERITIES, Finding, mask
+from leaktrail.detectors.rules import SEVERITIES
+from leaktrail.findings import Finding, mask
 from leaktrail.history import DEFAULT_MAX_BYTES, Item, ReadStats, Repository
 
 
@@ -48,7 +49,7 @@ def _scan_item(detector: Detector, item: Item) -> list[Finding]:
                 name=match.rule.name,
                 severity=match.rule.severity,
                 confidence=match.rule.confidence,
-                masked=mask(match.secret, match.rule.confidence),
+                masked=mask(match.secret, match.rule),
                 kind=item.kind,
                 object_id=item.object_id,
                 path=path,

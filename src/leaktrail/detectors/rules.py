@@ -5,7 +5,7 @@ import tomllib
 from dataclasses import dataclass
 from importlib import resources
 
-from leaktrail.findings import SEVERITIES
+SEVERITIES = ("critical", "high", "medium", "low")
 
 _REQUIRED = {"id", "name", "pattern", "keywords", "severity", "confidence", "fix"}
 _OPTIONAL = {"min_entropy"}
