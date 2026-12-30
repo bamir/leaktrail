@@ -155,15 +155,22 @@ data-status="{status}" data-confidence="{_text(finding.confidence)}">
 
 def _places(finding: Finding) -> str:
     groups = wording.group(finding.locations)
+    # The steps say to edit these files, so leave out only places where the
+    # secret is known to be gone.
+    listed = [
+        group
+        for number, group in enumerate(groups)
+        if number < _MAX_PLACES or group[0].still_present is not False
+    ]
     items = "".join(
         f"<li>{_text(wording.place(group))}"
         + (" <strong>still there</strong>" if group[0].still_present else "")
         + "</li>"
-        for group in groups[:_MAX_PLACES]
+        for group in listed
     )
-    if len(groups) > _MAX_PLACES:
+    if len(groups) > len(listed):
         items += (
-            f"<li>and {len(groups) - _MAX_PLACES} more places. "
+            f"<li>and {len(groups) - len(listed)} more places in the history. "
             "The JSON report lists them all.</li>"
         )
     # Only the id goes into the command. A path from a hostile repository
@@ -194,8 +201,8 @@ def _fix(finding: Finding) -> str:
         )
     else:
         parts.append(
-            "<h4>2. Take it out of the current code</h4><p>Delete the value from "
-            "the files above. Load the new one from an environment variable or a "
+            "<h4>2. Take it out of the current code</h4><p>Delete every copy of the "
+            "value from the files above. One file can hold several. Load the new one from an environment variable or a "
             "secret manager instead, then commit the change.</p>"
         )
     parts.append(
@@ -239,8 +246,12 @@ one real secret on each line.</li>
 <pre>git filter-repo --sensitive-data-removal --replace-text ../secrets.txt \
 --replace-message ../secrets.txt</pre>
 A private key covers several lines, so this does not work for it. Remove its whole file
-from the history instead. Use the path shown in the finding:
-<pre>git filter-repo --sensitive-data-removal --invert-paths --path "path/to/file"</pre></li>
+from the history instead. Next to the clone, create a file named <code>paths.txt</code>. For
+each file to remove, add a line with <code>literal:</code> and the path shown in the finding,
+such as <code>literal:config/server.key</code>. Then run:
+<pre>git filter-repo --sensitive-data-removal --invert-paths --paths-from-file ../paths.txt</pre>
+<strong>Do not paste a path from the report into a command.</strong> A file name can contain
+characters that make your terminal run something.</li>
 <li>Scan the clone with LeakTrail again, and check that the secrets are gone.</li>
 <li>Replace the history on the server. <strong>This cannot be undone.</strong>
 <pre>git push --force --mirror origin</pre>
@@ -248,7 +259,7 @@ If git says that <code>origin</code> does not exist, add it again with
 <code>git remote add origin</code> and the address you cloned from. On GitHub, errors
 about <code>refs/pull</code> are expected. Other errors usually mean that a branch is
 protected.</li>
-<li>Delete <code>secrets.txt</code>. Ask everyone to delete their old copy and make a new
+<li>Delete <code>secrets.txt</code> and <code>paths.txt</code>. Ask everyone to delete their old copy and make a new
 clone, because pushing from an old copy can bring the secret back.</li>
 <li>Ask the hosting service to remove old commits it still keeps. GitHub explains this in
 <a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/\

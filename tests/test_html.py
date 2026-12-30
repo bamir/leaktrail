@@ -1,6 +1,8 @@
 import base64
 import hashlib
+import os
 import re
+from dataclasses import replace
 from html.parser import HTMLParser
 
 import fakes
@@ -77,6 +79,10 @@ def test_a_path_never_becomes_part_of_a_command():
     commands = re.findall(r"<pre>(.*?)</pre>", raw, re.DOTALL)
     assert "git show " + "b" * 40 in commands
     assert not any("touch" in command for command in commands)
+    # Nor is the reader told to put one there.
+    assert not any(re.search(r"--path[ =]|path/to", command) for command in commands)
+    assert any("--paths-from-file ../paths.txt" in command for command in commands)
+    assert "Do not paste a path from the report into a command" in raw
 
 
 def test_page_loads_nothing_and_only_runs_its_own_script():
@@ -157,8 +163,22 @@ def test_links_inside_the_page_lead_somewhere():
 
 
 def test_long_lists_of_places_are_shortened():
-    [card] = page(finding(places=23)).cards
-    assert "and 3 more places" in card
+    [card] = page(finding(present=False, places=23)).cards
+    assert "and 3 more places in the history" in card
+
+
+@pytest.mark.parametrize("present", [True, None])
+def test_every_place_that_may_need_an_edit_is_listed(present):
+    [card] = page(finding(present=present, places=23)).cards
+    assert "a.py22:3" in card and "more places" not in card
+
+
+def test_a_mixed_list_only_hides_old_places():
+    current, old = finding(places=22), finding(present=False, path="old", places=5)
+    mixed = replace(current, locations=current.locations + old.locations)
+    [card] = page(mixed).cards
+    assert "a.py21:3" in card and "old:3" not in card
+    assert "and 5 more places in the history" in card
 
 
 def test_empty_result_does_not_promise_safety():
@@ -222,6 +242,44 @@ def test_a_link_is_never_followed_when_saving(tmp_path):
     with pytest.raises(SystemExit):
         main(["scan", "--output", str(link)])
     assert precious.read_text() == "keep"
+
+
+def link_folder(link, target):
+    if os.name == "nt":  # needs no special rights, unlike a symbolic link
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+@pytest.mark.skipif(
+    os.name == "nt" and not hasattr(os.path, "isjunction"), reason="needs Python 3.12"
+)
+def test_a_linked_folder_in_the_repository_is_never_followed(repo, tmp_path, monkeypatch, capsys):
+    outside = tmp_path / "outside"
+    (outside / "deep").mkdir(parents=True)
+    precious = outside / "deep" / "report.html"
+    precious.write_text("keep")
+    link_folder(repo.path / "reports", outside)
+    monkeypatch.chdir(repo.path)
+    for target in ("reports/deep/report.html", precious.parent.parent / "../repo/reports/new"):
+        with pytest.raises(SystemExit) as error:
+            main(["scan", "--output", str(target)])
+        assert error.value.code == 2
+        assert "contains a linked folder" in capsys.readouterr().err
+    assert precious.read_text() == "keep"
+    assert not (outside / "new").exists()
+
+
+@pytest.mark.skipif(
+    os.name == "nt" and not hasattr(os.path, "isjunction"), reason="needs Python 3.12"
+)
+def test_a_linked_folder_of_the_user_still_works(repo, tmp_path):
+    (tmp_path / "real").mkdir()
+    link_folder(tmp_path / "link", tmp_path / "real")
+    assert main(["scan", str(repo.path), "--output", str(tmp_path / "link/report")]) == 0
+    assert (tmp_path / "real" / "report").is_file()
 
 
 def test_failed_save_leaves_no_partial_file(repo, tmp_path, monkeypatch, capsys):

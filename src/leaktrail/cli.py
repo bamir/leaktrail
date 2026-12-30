@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from leaktrail import __version__
-from leaktrail.history import DEFAULT_MAX_BYTES, HistoryError
+from leaktrail.history import DEFAULT_MAX_BYTES, HistoryError, top_folder
 from leaktrail.reports import html, json, terminal
 from leaktrail.scanner import scan
 
@@ -73,7 +73,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     output = arguments.output
     if output is None and arguments.format == "html" and sys.stdout.isatty():
         parser.error("add --output FILE to save the HTML report")
-    if output is not None and (problem := _output_problem(output)):
+    if output is not None and (problem := _output_problem(output, Path(arguments.path))):
         parser.error(f"cannot save the report: {terminal.escape(problem)}")
     try:
         result = scan(arguments.path, max(1, int(arguments.max_file_size * _MEGABYTE)))
@@ -97,14 +97,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _output_problem(path: Path) -> str | None:
+def _output_problem(path: Path, scanned: Path) -> str | None:
     """Find mistakes before the scan, which can take a while."""
     if not path.parent.is_dir():
         return f"no such folder: {path.parent}"
     # A link in a hostile repository could point at any of the user's files.
     if path.is_symlink() or (path.exists() and not path.is_file()):
         return f"not an ordinary file: {path}"
+    # The same goes for a linked folder. Links outside the repository are the
+    # user's own, and common: /tmp is one on macOS.
+    repository = top_folder(scanned)
+    for folder in (Path.cwd() / path).parents:
+        if _is_link(folder) and folder.parent.resolve().is_relative_to(repository):
+            return f"the scanned repository contains a linked folder: {folder}"
     return None
+
+
+def _is_link(folder: Path) -> bool:
+    # Windows has a second kind of link. Python 3.11 cannot recognize it, but
+    # git never creates one either.
+    is_junction = getattr(folder, "is_junction", lambda: False)
+    return folder.is_symlink() or is_junction()
 
 
 def _save(path: Path, report: str) -> None:

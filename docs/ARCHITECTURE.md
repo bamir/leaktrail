@@ -85,9 +85,9 @@ All formats use the same list of findings. HTML reports are a single file that l
 The HTML report has two more protections:
 
 - A content security policy in the page allows only its own style and script, identified by their hashes. The browser refuses anything else.
-- Commands that the reader is told to run never contain text from the repository, such as a file name. Only object ids are filled in.
+- Commands that the reader is told to run never contain text from the repository, such as a file name. Only object ids are filled in. To remove a file from the history, the reader writes its path in a text file that `git filter-repo` reads.
 
-`--output` writes to a temporary file first and then moves it into place, so a failed save leaves no partial report. It refuses to write to a symbolic link, because a hostile repository could point one at any of the user's files.
+`--output` writes to a temporary file first and then moves it into place, so a failed save leaves no partial report. It refuses to write to a symbolic link, or through a linked folder inside the scanned repository, because a hostile repository could point one at any of the user's files.
 
 ## Handling secrets safely
 
