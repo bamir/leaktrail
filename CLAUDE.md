@@ -2,7 +2,7 @@
 
 A command line tool that finds secrets and security weaknesses in git history, shows where each came from, and explains how to fix it.
 
-**Status:** documentation and package skeleton only. No scanning code exists yet. The next task is milestone 1 in `docs/ROADMAP.md`.
+**Status:** milestones 1 and 2 are built: secret detection over the whole history, who added each secret and when, and text and JSON output. The next task is milestone 3 in `docs/ROADMAP.md`.
 
 ## Commands
 
@@ -10,14 +10,14 @@ A command line tool that finds secrets and security weaknesses in git history, s
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
-leaktrail --version
+leaktrail scan path/to/repository
 ```
 
 ## Where things are
 
 - `docs/ARCHITECTURE.md`: scanner design. Read it before changing scanning code.
 - `docs/ROADMAP.md`: milestones and what "done" means for each. Tick items off as they are finished.
-- `docs/RULES.md`: detection rule format.
+- `docs/RULES.md`: detection rule format. `docs/JSON.md`: JSON output format.
 - `src/leaktrail/`: the package. `tests/`: pytest tests.
 
 ## Decisions already made

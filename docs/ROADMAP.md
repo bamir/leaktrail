@@ -19,11 +19,11 @@ Each milestone should be useful by itself. There are no fixed dates.
 
 ## 2. Context
 
-- [ ] Commit, author and date for each finding
-- [ ] Mark findings as still present or history only
-- [ ] Merge duplicates
+- [x] Commit, author and date for each finding
+- [x] Mark findings as still present or history only
+- [x] Merge duplicates
 - [x] Masked terminal output
-- [ ] JSON output
+- [x] JSON output
 
 **Done when:** no raw secret appears in any output, confirmed by an automated test.
 

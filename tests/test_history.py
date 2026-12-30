@@ -208,10 +208,14 @@ def test_many_git_warnings_do_not_freeze_the_scan(repo, tmp_path, monkeypatch):
     assert file_texts(read(repo)[0]) == ["text"]
 
 
-def test_error_shows_the_reason(repo):
+def test_broken_branch_is_not_ignored(repo):
     repo.commit("Add")
     (repo.path / ".git" / "refs" / "heads" / "broken").write_text("1" * 40 + "\n")
-    with pytest.raises(HistoryError) as error:
-        read(repo)
-    assert "broken" in str(error.value)
-    assert "graft" not in str(error.value)
+    try:
+        _, stats = read(repo)
+    except HistoryError as error:
+        assert "broken" in str(error)
+        assert "graft" not in str(error)
+    else:
+        # Newer versions of git list the commit as missing instead of stopping.
+        assert stats.missing == 1

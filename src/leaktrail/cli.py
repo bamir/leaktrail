@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from leaktrail import __version__
 from leaktrail.history import DEFAULT_MAX_BYTES, HistoryError
-from leaktrail.reports import terminal
+from leaktrail.reports import json, terminal
 from leaktrail.scanner import scan
 
 _MEGABYTE = 1024 * 1024
@@ -40,6 +40,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="MB",
         help="skip files larger than this (default: %(default)g)",
     )
+    scan_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="how to show the results (default: %(default)s)",
+    )
     return parser
 
 
@@ -59,7 +65,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except HistoryError as error:
         print(f"leaktrail: {terminal.escape(str(error))}", file=sys.stderr)
         return 2
-    print(terminal.render(result))
+    report = json if arguments.format == "json" else terminal
+    print(report.render(result))
     return 0
 
 

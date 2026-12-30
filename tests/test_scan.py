@@ -21,13 +21,18 @@ def sample(tmp_path_factory):
 def test_every_planted_secret_is_found_and_nothing_else(sample):
     repo, planted = sample
     result = scan(repo.path)
-    assert {(f.rule_id, f.path) for f in result.findings} == planted
-    assert len(result.findings) == len(planted)
+    found = [(f.rule_id, place.path) for f in result.findings for place in f.locations]
+    assert sorted(found) == sorted(planted)
+    assert all(f.introduced and f.introduced.commit for f in result.findings)
+    for finding in result.findings:
+        for place in finding.locations:
+            assert place.still_present == place.path.startswith("current/")
 
 
-def test_no_raw_secret_in_any_output(sample, capsys):
+@pytest.mark.parametrize("output_format", ["text", "json"])
+def test_no_raw_secret_in_any_output(sample, capsys, output_format):
     repo, _ = sample
-    assert main(["scan", str(repo.path)]) == 0
+    assert main(["scan", str(repo.path), "--format", output_format]) == 0
     output = capsys.readouterr()
     shown = output.out + output.err + repr(scan(repo.path))
     secrets = [s for examples in fakes.known_secrets().values() for _, s in examples]
@@ -63,7 +68,9 @@ def test_secret_in_messages_and_file_name(tmp_path):
     repo.commit(f"Subject\n\nUse {secret}")
     repo.git("tag", "-a", "v1", "-m", f"Built with {secret}")
     result = scan(tmp_path)
-    assert {(f.kind, f.path, f.line) for f in result.findings} == {
+    assert len(result.findings) == 1
+    places = result.findings[0].locations
+    assert {(place.kind, place.path, place.line) for place in places} == {
         ("file", f"{MASK}.txt", 3),
         ("commit message", "", 3),
         ("tag message", "v1", 1),
