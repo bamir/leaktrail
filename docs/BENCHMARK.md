@@ -1,0 +1,45 @@
+# Benchmark
+
+LeakTrail is compared with an established scanner to find out what it misses and what it wrongly reports. The other scanner is not part of LeakTrail.
+
+## Milestone 1, December 2026
+
+Compared with Gitleaks 8.30.0, using its default settings.
+
+### Sample repository with fake secrets
+
+`python tests/sample_repo.py NEW_FOLDER` builds a repository with 58 fake secrets: 45 deleted, 11 in the current code, one only on a side branch and one only on a tag.
+
+| | Found | Missed |
+|---|---|---|
+| LeakTrail | 58 | 0 |
+| Gitleaks | 41 | 17 |
+
+**This comparison favors LeakTrail**, because the sample contains only the types LeakTrail was built to find. It shows that the supported types work. It does not show that LeakTrail is the better scanner: Gitleaks supports many more types.
+
+### Real code
+
+The published source of 23 open-source packages, including Django, SQLAlchemy, Ansible, Twisted, Express and webpack. It has 25,253 files, committed once, so this measures detection and not history.
+
+| | Findings |
+|---|---|
+| LeakTrail | 511 |
+| Gitleaks | 165 |
+
+55 of the places Gitleaks reported are not in LeakTrail's results. Going through them:
+
+- 34 come from Gitleaks' generic rule. Most are ordinary code, such as `key=attributes.PASSIVE_NO_INITIALIZE`. A few are test values under names LeakTrail does not check, such as `tenant_key` and `resource_key`.
+- 21 are private keys or JSON Web Tokens. They are copies of a file LeakTrail had already reported under another path, incomplete examples in documentation, made-up keys such as `AAAA...`, or code that only mentions the header of a key. **One is a real gap:** a private key that was itself encoded in base64.
+
+LeakTrail's own findings are mostly test passwords and documentation examples:
+
+- 267 are likely passwords. In a random sample of 60, almost all were test passwords such as `password123`. A few were not passwords at all.
+- 159 are passwords in addresses, mostly documentation examples.
+
+Neither scanner can tell a test password from a real one, so this is the main thing to improve. Severity will take test and documentation folders into account in a later milestone.
+
+### Fixed because of this comparison
+
+- An encrypted private key was dropped because its random text happened to contain `xxxx`.
+- Internal addresses such as `/v1/accounts:delete` were reported as passwords.
+- `user:pass` and `scott:tiger`, the usual documentation examples, were reported as passwords in addresses.

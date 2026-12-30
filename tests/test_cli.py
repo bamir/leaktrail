@@ -11,6 +11,6 @@ def test_version(capsys):
     assert capsys.readouterr().out.strip() == f"leaktrail {__version__}"
 
 
-def test_help_says_scanning_is_not_available(capsys):
+def test_help_says_the_tool_is_not_finished(capsys):
     assert main([]) == 0
-    assert "scanning is not available yet" in capsys.readouterr().out
+    assert "Early development" in capsys.readouterr().out
