@@ -1,6 +1,8 @@
 # Detection rules
 
-This is the planned rule format. It may change while milestone 1 is being built.
+The rules for known secret types are in [`src/leaktrail/rules/known.toml`](../src/leaktrail/rules/known.toml). When two rules match the same text, the first one in the file wins.
+
+Likely passwords are found by code instead of a rule, in `src/leaktrail/detectors/generic.py`.
 
 ## Example
 
@@ -29,10 +31,10 @@ fix = [
 | `id` | Yes | Unique name that never changes once released |
 | `name` | Yes | Name shown in reports |
 | `pattern` | Yes | Regular expression. The first group must capture only the secret |
-| `keywords` | Yes | Plain text checked first, so the slower pattern runs only when needed |
+| `keywords` | Yes | Plain text checked first, ignoring upper and lower case, so the slower pattern runs only when needed. A keyword at the start of the secret stays visible in reports, so it must never contain part of the secret itself |
 | `severity` | Yes | `critical`, `high`, `medium` or `low` |
 | `confidence` | Yes | `high` for known formats, `low` for generic matches |
-| `min_entropy` | No | Minimum randomness score for the captured value |
+| `min_entropy` | No | Minimum randomness score for the captured value, in bits per character |
 | `fix` | Yes | Steps to make the leak safe, in order |
 
 ## Writing a good rule
@@ -44,7 +46,7 @@ fix = [
 
 ## Testing a rule
 
-Each rule needs at least one value that should match and one similar value that should not.
+Each rule needs at least one value that should match and one similar value that should not. Add the matching value to `known_secrets()` in `tests/fakes.py`, and the tests will use it for both checks, for the sample repository and for the masking test.
 
 **Never commit a real secret, even an expired one.** Build fake values while the test runs, so that no complete key is stored in the repository:
 

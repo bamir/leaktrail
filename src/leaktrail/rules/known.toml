@@ -1,0 +1,410 @@
+# Detection rules for secrets with a recognizable format.
+# See docs/RULES.md for the meaning of each field and how to add a rule.
+# Order matters: when two rules match the same text, the first one wins.
+
+[[rules]]
+id = "aws-access-key-id"
+name = "AWS access key ID"
+pattern = '''(?<![A-Z0-9])((?:AKIA|ASIA)[A-Z2-7]{16})(?![A-Za-z0-9])'''
+keywords = ["akia", "asia"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new access key for the same user in the AWS IAM console.",
+  "Update your application to use the new key.",
+  "Deactivate the old key, then delete it.",
+  "Check the CloudTrail logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "aws-secret-access-key"
+name = "AWS secret access key"
+pattern = '''(?i:secret[_-]?access[_-]?key)\\?["']?\]?\s{0,5}(?:=>|:=|[:=>])\s{0,5}\\?["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'''
+keywords = ["secret"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new access key for the same user in the AWS IAM console.",
+  "Update your application to use the new key.",
+  "Deactivate the old key, then delete it.",
+  "Check the CloudTrail logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "google-api-key"
+name = "Google API key"
+pattern = '''(AIza[A-Za-z0-9_-]{35}|AQ\.Ab[A-Za-z0-9_-]{40,60})(?![A-Za-z0-9_-])'''
+keywords = ["aiza", "aq.ab"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key in the Google Cloud console and restrict what it can do.",
+  "Update your application to use the new key.",
+  "Delete the old key.",
+  "Check the API usage page for use you do not recognize.",
+]
+
+[[rules]]
+id = "google-oauth-client-secret"
+name = "Google OAuth client secret"
+pattern = '''(GOCSPX-[A-Za-z0-9_-]{28})(?![A-Za-z0-9_-])'''
+keywords = ["gocspx-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Add a new client secret in the Google Cloud console.",
+  "Update your application to use it.",
+  "Disable the old secret, then delete it.",
+]
+
+[[rules]]
+id = "azure-client-secret"
+name = "Microsoft Entra (Azure AD) client secret"
+pattern = '''(?<![A-Za-z0-9_~.-])([A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,34})(?![A-Za-z0-9_~.-])'''
+keywords = ["q~"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Add a new client secret to the app registration in Microsoft Entra.",
+  "Update your application to use it.",
+  "Delete the old secret.",
+  "Check the sign-in logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "azure-storage-key"
+name = "Azure Storage account key"
+pattern = '''(?i:AccountKey)\s{0,5}=\s{0,5}([A-Za-z0-9+/]{86}==)'''
+keywords = ["accountkey"]
+severity = "critical"
+confidence = "high"
+min_entropy = 4.0
+fix = [
+  "Switch your application to the storage account's second key.",
+  "Regenerate the leaked key in the Azure portal.",
+  "Check the storage logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "github-token"
+name = "GitHub token"
+pattern = '''(ghs_[0-9]{1,20}_eyJ[A-Za-z0-9_-]{10,1000}\.[A-Za-z0-9_-]{10,2000}\.[A-Za-z0-9_-]{10,1000}|gh[pousr]_[A-Za-z0-9]{36,255})(?![A-Za-z0-9_-])'''
+keywords = ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new token on GitHub with only the access it needs.",
+  "Update whatever used the old token.",
+  "Delete the old token, or revoke the app's access.",
+  "Check the security log for use you do not recognize.",
+]
+
+[[rules]]
+id = "github-fine-grained-token"
+name = "GitHub fine-grained token"
+pattern = '''(github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})(?![A-Za-z0-9_-])'''
+keywords = ["github_pat_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new token on GitHub with only the access it needs.",
+  "Update whatever used the old token.",
+  "Delete the old token.",
+  "Check the security log for use you do not recognize.",
+]
+
+[[rules]]
+id = "gitlab-token"
+name = "GitLab token"
+pattern = '''(gl(?:pat|oas|dt|rtr?|cbt|jsrt|ptt|ft|imt|agent|wt|soat|ffct|hcat)-(?=[A-Za-z_-]{0,60}[0-9])[A-Za-z0-9_-]{20,300}(?:\.[A-Za-z0-9]{2}\.?[A-Za-z0-9]{7,9})?)(?![A-Za-z0-9_-])'''
+keywords = ["glpat-", "gloas-", "gldt-", "glrt-", "glrtr-", "glcbt-", "gljsrt-", "glptt-", "glft-", "glimt-", "glagent-", "glwt-", "glsoat-", "glffct-", "glhcat-"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new token in GitLab with only the access it needs.",
+  "Update whatever used the old token.",
+  "Revoke the old token.",
+  "Check the audit events for use you do not recognize.",
+]
+
+[[rules]]
+id = "slack-token"
+name = "Slack token"
+pattern = '''((?:xoxe\.)?(?:xox[abeoprs]|xapp|xwfp)-(?=[A-Za-z-]{0,60}[0-9])[A-Za-z0-9-]{20,300})(?![A-Za-z0-9_-])'''
+keywords = ["xox", "xapp-", "xwfp-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Reissue the token in the Slack app's settings.",
+  "Update your application to use the new token.",
+  "Revoke the old token.",
+  "Check the workspace access logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "slack-webhook"
+name = "Slack webhook address"
+pattern = '''hooks\.slack(?:-gov)?\.com/(?:services|workflows|triggers)/([A-Za-z0-9/]{40,120})(?![A-Za-z0-9_-])'''
+keywords = ["hooks.slack"]
+severity = "medium"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new webhook in the Slack app's settings.",
+  "Update your application to use the new address.",
+  "Remove the old webhook.",
+]
+
+[[rules]]
+id = "stripe-live-key"
+name = "Stripe live secret key"
+pattern = '''((?:sk|rk)_(?:org_)?live_[A-Za-z0-9]{20,250})(?![A-Za-z0-9_-])'''
+keywords = ["sk_live_", "rk_live_", "sk_org_live_", "rk_org_live_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Rotate the key on the API keys page of the Stripe dashboard.",
+  "Update your application to use the new key.",
+  "Make sure the old key has expired.",
+  "Check the request logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "stripe-test-key"
+name = "Stripe test secret key"
+pattern = '''((?:sk|rk)_(?:org_)?test_[A-Za-z0-9]{20,250})(?![A-Za-z0-9_-])'''
+keywords = ["sk_test_", "rk_test_", "sk_org_test_", "rk_org_test_"]
+severity = "low"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Rotate the key on the API keys page of the Stripe dashboard.",
+  "Update your application to use the new key.",
+  "Make sure the old key has expired.",
+  "Check the request logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "webhook-signing-secret"
+name = "Webhook signing secret (Stripe or Svix)"
+pattern = '''(whsec_[A-Za-z0-9+/]{24,120}={0,2})(?![A-Za-z0-9_-])'''
+keywords = ["whsec_"]
+severity = "medium"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Roll the signing secret in the provider's webhook settings.",
+  "Update your application to use the new secret.",
+  "Make sure the old secret has expired.",
+]
+
+[[rules]]
+id = "openai-api-key"
+name = "OpenAI API key"
+pattern = '''(sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,120}T3BlbkFJ[A-Za-z0-9_-]{20,120}|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20})(?![A-Za-z0-9_-])'''
+keywords = ["t3blbkfj"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key in the OpenAI dashboard.",
+  "Update your application to use the new key.",
+  "Delete the old key.",
+  "Check the usage page for use you do not recognize.",
+]
+
+[[rules]]
+id = "anthropic-api-key"
+name = "Anthropic API key"
+pattern = '''(sk-ant-[a-z]{2,10}[0-9]{2}-[A-Za-z0-9_-]{80,130})(?![A-Za-z0-9_-])'''
+keywords = ["sk-ant-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key in the Claude Console.",
+  "Update your application to use the new key.",
+  "Delete the old key.",
+  "Check the usage page for use you do not recognize.",
+]
+
+[[rules]]
+id = "huggingface-token"
+name = "Hugging Face token"
+pattern = '''((?:hf|api_org)_[A-Za-z]{34})(?![A-Za-z0-9_-])'''
+keywords = ["hf_", "api_org_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new token in your Hugging Face settings.",
+  "Update whatever used the old token.",
+  "Delete the old token.",
+]
+
+[[rules]]
+id = "npm-token"
+name = "npm access token"
+pattern = '''(npm_[A-Za-z0-9]{36})(?![A-Za-z0-9_-])'''
+keywords = ["npm_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new token on npm with only the access it needs.",
+  "Update whatever used the old token.",
+  "Delete the old token.",
+  "Check your packages for versions you did not publish.",
+]
+
+[[rules]]
+id = "pypi-token"
+name = "PyPI upload token"
+pattern = '''(pypi-(?:AgEIcHlwaS5vcmc|AgENdGVzdC5weXBpLm9yZw)[A-Za-z0-9_-]{50,1000})(?![A-Za-z0-9_-])'''
+keywords = ["pypi-age"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new token on PyPI, limited to one project.",
+  "Update whatever used the old token.",
+  "Remove the old token.",
+  "Check your projects for releases you did not publish.",
+]
+
+[[rules]]
+id = "sendgrid-api-key"
+name = "SendGrid API key"
+pattern = '''(SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])'''
+keywords = ["sg."]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key in SendGrid with only the access it needs.",
+  "Update your application to use the new key.",
+  "Delete the old key.",
+  "Check the email activity feed for use you do not recognize.",
+]
+
+[[rules]]
+id = "twilio-auth-token"
+name = "Twilio auth token"
+pattern = '''(?i:twilio[A-Za-z0-9_.-]{0,20}?(?:token|secret))\\?["']?\]?\s{0,5}(?:=>|:=|[:=])\s{0,5}\\?["']?([0-9a-f]{32})(?![A-Za-z0-9])'''
+keywords = ["twilio"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a secondary auth token in the Twilio console.",
+  "Update your application to use it.",
+  "Promote it to primary, so the old token stops working.",
+  "Check the usage records for use you do not recognize.",
+]
+
+[[rules]]
+id = "shopify-token"
+name = "Shopify access token or secret"
+pattern = '''(shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32})(?![A-Za-z0-9_-])'''
+keywords = ["shpat_", "shpca_", "shppa_", "shpss_"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Rotate the credential in the Shopify app's settings.",
+  "Update your application to use the new one.",
+  "Make sure the old one is revoked.",
+]
+
+[[rules]]
+id = "digitalocean-token"
+name = "DigitalOcean token"
+pattern = '''(do[opr]_v1_[0-9a-f]{64})(?![A-Za-z0-9_-])'''
+keywords = ["dop_v1_", "doo_v1_", "dor_v1_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new token in the DigitalOcean control panel.",
+  "Update whatever used the old token.",
+  "Delete the old token.",
+  "Check the security history for use you do not recognize.",
+]
+
+[[rules]]
+id = "cloudflare-api-token"
+name = "Cloudflare API token"
+pattern = '''(cf(?:k|ut|at)_[A-Za-z0-9]{40}[A-Za-z0-9]{4,16})(?![A-Za-z0-9_-])'''
+keywords = ["cfk_", "cfut_", "cfat_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Roll the token or key in the Cloudflare dashboard. The old value stops working at once.",
+  "Update whatever used it.",
+  "Check the audit log for use you do not recognize.",
+]
+
+[[rules]]
+id = "telegram-bot-token"
+name = "Telegram bot token"
+pattern = '''(?<![A-Za-z0-9])([0-9]{8,10}:AA[A-Za-z0-9_-]{33})(?![A-Za-z0-9_-])'''
+keywords = [":aa"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Ask @BotFather for a new token with /revoke. The old token stops working at once.",
+  "Update your bot to use the new token.",
+]
+
+[[rules]]
+id = "private-key"
+name = "Private key"
+pattern = '''-----BEGIN [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----((?:[^-]|-(?!----)){64,20000})-----END'''
+keywords = ["private key"]
+severity = "critical"
+confidence = "high"
+min_entropy = 4.5
+fix = [
+  "Create a new key pair.",
+  "Install the new public key everywhere the old one was trusted.",
+  "Remove the old public key, or revoke its certificate.",
+]
+
+[[rules]]
+id = "json-web-token"
+name = "JSON Web Token"
+pattern = '''(?<![A-Za-z0-9_-])(eyJ[A-Za-z0-9_-]{10,2000}\.eyJ[A-Za-z0-9_-]{10,8000}\.[A-Za-z0-9_-]{20,2000})(?![A-Za-z0-9_-])'''
+keywords = ["eyj"]
+severity = "medium"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Find out which service issued the token and whether it has expired.",
+  "If it still works, end the session or revoke the token there.",
+  "If you cannot revoke it, replace the key that signs these tokens.",
+]
+
+[[rules]]
+id = "password-in-url"
+name = "Password in a web or database address"
+pattern = '''://[^\s:/@"'`<>]{0,100}:([^\s/@"'`<>]{3,200})@[A-Za-z0-9\[]'''
+keywords = ["://"]
+severity = "high"
+confidence = "low"
+fix = [
+  "Change the password on the server it belongs to.",
+  "Load the new address from an environment variable or a secret manager.",
+  "Check the server's access logs for use you do not recognize.",
+]

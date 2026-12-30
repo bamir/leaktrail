@@ -10,10 +10,10 @@ Each milestone should be useful by itself. There are no fixed dates.
 
 ## 1. History reader and secret detection
 
-- [ ] Read every unique file version from all branches and tags
-- [ ] Rules for about 25 well-known secret types
-- [ ] Generic password detection with randomness scoring
-- [ ] False alarm filters
+- [x] Read every unique file version from all branches and tags
+- [x] Rules for about 25 well-known secret types
+- [x] Generic password detection with randomness scoring
+- [x] False alarm filters
 
 **Done when:** it finds every planted secret of a supported type in a test repository, including deleted ones.
 
@@ -22,7 +22,8 @@ Each milestone should be useful by itself. There are no fixed dates.
 - [ ] Commit, author and date for each finding
 - [ ] Mark findings as still present or history only
 - [ ] Merge duplicates
-- [ ] Masked terminal and JSON output
+- [x] Masked terminal output
+- [ ] JSON output
 
 **Done when:** no raw secret appears in any output, confirmed by an automated test.
 
@@ -56,3 +57,5 @@ This step needs internet access and sends package names and versions to OSV, so 
 ## Measuring quality
 
 From milestone 1 onward, results are compared with an established scanner on the same test repository. We record what LeakTrail misses and what it wrongly reports. The other scanner is a benchmark only, never part of LeakTrail.
+
+The results are in [BENCHMARK.md](BENCHMARK.md).
