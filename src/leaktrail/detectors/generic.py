@@ -63,7 +63,6 @@ RULE = Rule(
         "Check whether the value is a real password or key.",
         "If it is, change it wherever it is used, so the old value stops working.",
         "Load the new value from an environment variable or a secret manager.",
-        "Clean the git history if needed.",
     ),
 )
 

@@ -1,6 +1,6 @@
 # Architecture
 
-Steps 1 to 3 are built, with terminal and JSON reports. Step 4 and the HTML report are still a plan.
+All five steps are built, except that severity does not yet depend on where a secret was found. See step 4.
 
 ## Overview
 
@@ -69,18 +69,25 @@ This step runs only when something was found.
 
 ## 4. Severity
 
-| Factor | Effect |
-|---|---|
-| Type of secret | A cloud admin key ranks above a low-access token |
-| Confidence | A known format ranks above a generic match |
-| Still present in the current code | Raises severity |
-| Located in tests or examples | Lowers severity, but is still reported |
+| Factor | Effect | Status |
+|---|---|---|
+| Type of secret | A cloud admin key ranks above a low-access token | Built, set by each rule |
+| Confidence | A known format ranks above a generic match | Built, set by each rule |
+| Still present in the current code | Raises severity | Only listed first among findings of the same severity |
+| Located in tests or examples | Lowers severity, but is still reported | Planned |
 
-Fix steps always put revoking the secret first and cleaning the history second.
+Fix steps always put revoking the secret first and cleaning the history second. The steps for revoking come from the rule. The HTML report adds the steps that are the same for every secret: taking it out of the code, and cleaning the history.
 
 ## 5. Reports
 
 All formats use the same list of findings. HTML reports are a single file that loads nothing from the internet. Text from the repository is escaped, because a scanned file could contain malicious HTML.
+
+The HTML report has two more protections:
+
+- A content security policy in the page allows only its own style and script, identified by their hashes. The browser refuses anything else.
+- Commands that the reader is told to run never contain text from the repository, such as a file name. Only object ids are filled in.
+
+`--output` writes to a temporary file first and then moves it into place, so a failed save leaves no partial report. It refuses to write to a symbolic link, because a hostile repository could point one at any of the user's files.
 
 ## Handling secrets safely
 
@@ -105,8 +112,6 @@ A repository can be hostile. LeakTrail must:
 
 ## Layout
 
-Files marked with `*` do not exist yet.
-
 ```
 src/leaktrail/
   cli.py          command line
@@ -116,6 +121,6 @@ src/leaktrail/
   rules/          rule files
   context.py      commit, author and current status
   findings.py     finding model and masking
-  reports/        terminal and JSON output (HTML*)
+  reports/        terminal, JSON and HTML output
 tests/
 ```

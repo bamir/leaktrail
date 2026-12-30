@@ -29,7 +29,7 @@ def test_every_planted_secret_is_found_and_nothing_else(sample):
             assert place.still_present == place.path.startswith("current/")
 
 
-@pytest.mark.parametrize("output_format", ["text", "json"])
+@pytest.mark.parametrize("output_format", ["text", "json", "html"])
 def test_no_raw_secret_in_any_output(sample, capsys, output_format):
     repo, _ = sample
     assert main(["scan", str(repo.path), "--format", output_format]) == 0

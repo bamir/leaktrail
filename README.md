@@ -8,7 +8,7 @@ Find secrets and security weaknesses buried in your git history, and learn how t
 
 Deleting a password or API key from your code does not delete it from git. Anyone with a copy of the repository can still recover it from an old commit.
 
-LeakTrail finds those secrets and shows where each one came from. The goal is to also explain what to do next.
+LeakTrail finds those secrets and shows where each one came from. It also explains what to do next.
 
 ## Features
 
@@ -18,8 +18,8 @@ LeakTrail finds those secrets and shows where each one came from. The goal is to
 | Mask secrets in all output | Works |
 | Show who added each secret, when, and whether it is still in the current code | Works |
 | JSON output | Works |
-| HTML report | Planned |
-| Fix steps for each type of secret | Planned |
+| HTML report with filters | Works |
+| Fix steps for each type of secret | Works |
 | Check source code for risky patterns | Planned |
 | Check dependencies for known vulnerabilities | Planned |
 | Block new secrets before they are committed | Planned |
@@ -65,6 +65,14 @@ CRITICAL  GitHub token  ghp_********  STILL IN THE CODE
 
 To see that version of the file, run `git show 3f2a9c81d0` in the repository. **This prints the real secret.**
 
+For a report with steps to fix each secret, save it as a web page and open it in your browser:
+
+```bash
+leaktrail scan path/to/repository --format html --output leaktrail-report.html
+```
+
+The page is one file and loads nothing from the internet. It hides the secrets, but shows author names, email addresses and file names, so think before sharing it.
+
 For a machine-readable report, use `leaktrail scan --format json`. See the [JSON format](docs/JSON.md).
 
 Things to know:
@@ -75,6 +83,7 @@ Things to know:
 - The author is whoever the commit names. Git does not check this, so do not treat it as proof.
 - Findings with `confidence: low` are likely passwords, not certain ones. Check them before acting.
 - Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
+- `--output` works with every format, and replaces the file if it exists.
 - A scan that finishes exits with code 0, even if it found secrets. Code 2 means it could not finish.
 
 ## Documentation
