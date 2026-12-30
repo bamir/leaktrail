@@ -1,0 +1,52 @@
+# LeakTrail
+
+A command line tool that finds secrets and security weaknesses in git history, shows where each came from, and explains how to fix it.
+
+**Status:** documentation and package skeleton only. No scanning code exists yet. The next task is milestone 1 in `docs/ROADMAP.md`.
+
+## Commands
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+leaktrail --version
+```
+
+## Where things are
+
+- `docs/ARCHITECTURE.md`: scanner design. Read it before changing scanning code.
+- `docs/ROADMAP.md`: milestones and what "done" means for each. Tick items off as they are finished.
+- `docs/RULES.md`: detection rule format.
+- `src/leaktrail/`: the package. `tests/`: pytest tests.
+
+## Decisions already made
+
+- **Our own detection engine.** Do not call or bundle Gitleaks, TruffleHog, Betterleaks or similar. They may be used only as a benchmark, outside the package.
+- **Python 3.11 or later, standard library only at runtime.** Ask before adding a runtime dependency.
+- **Read each unique blob once** with `git rev-list --objects --all` and `git cat-file --batch`. Do not scan commit by commit.
+- **Start with about 25 well-known secret types**, plus lower-confidence detection of generic passwords.
+- **Vulnerability patterns run on current code only.** History is used to show when a problem was introduced.
+- **Fix steps put revoking the secret first** and cleaning the history second.
+- **The tool runs locally.** Anything that uses the network must be optional and off by default.
+
+## Rules that always apply
+
+- Never print, log, cache or save an unmasked secret. Mask it when the finding is created.
+- Never commit a real secret, even an expired one. Build fake ones while the test runs, so that no complete key is in the source.
+- Treat scanned repositories as hostile. Never run their code or hooks, never pass their data through a shell, and escape their text in reports.
+- Do not write plain hashes of secrets to disk.
+- Avoid regular expressions with nested repeats, which can hang on crafted input.
+
+## Working on this project
+
+- Work on a branch and open a pull request. Do not push directly to `main`.
+- Add tests with every behavior change, and run `pytest` before committing.
+- For detection changes, test both a value that should match and a similar one that should not.
+- Update the docs when behavior changes. The README must not claim a feature works before it does.
+- This repository is public. Keep private notes and personal details out of it.
+
+## Still undecided
+
+- License. None has been chosen, so do not add one without asking.
+- First language for vulnerability patterns (milestone 4).
