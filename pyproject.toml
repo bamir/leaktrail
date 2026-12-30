@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "leaktrail"
+description = "Find secrets and security weaknesses buried in git history"
+readme = "README.md"
+requires-python = ">=3.11"
+dynamic = ["version"]
+dependencies = []
+classifiers = [
+  "Private :: Do Not Upload",
+  "Development Status :: 1 - Planning",
+  "Environment :: Console",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+leaktrail = "leaktrail.cli:main"
+
+[tool.hatch.version]
+path = "src/leaktrail/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/leaktrail"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,55 @@
+# Detection rules
+
+This is the planned rule format. It may change while milestone 1 is being built.
+
+## Example
+
+Rules are written in TOML. This one describes a made-up provider:
+
+```toml
+[[rules]]
+id = "acme-api-key"
+name = "Acme API key"
+pattern = '''\b(acme_live_[A-Za-z0-9]{32})\b'''
+keywords = ["acme_live_"]
+severity = "high"
+confidence = "high"
+fix = [
+  "Create a new key in the Acme dashboard.",
+  "Update your application to use the new key.",
+  "Revoke the old key.",
+  "Check the Acme access logs for use you do not recognize.",
+]
+```
+
+## Fields
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | Yes | Unique name that never changes once released |
+| `name` | Yes | Name shown in reports |
+| `pattern` | Yes | Regular expression. The first group must capture only the secret |
+| `keywords` | Yes | Plain text checked first, so the slower pattern runs only when needed |
+| `severity` | Yes | `critical`, `high`, `medium` or `low` |
+| `confidence` | Yes | `high` for known formats, `low` for generic matches |
+| `min_entropy` | No | Minimum randomness score for the captured value |
+| `fix` | Yes | Steps to make the leak safe, in order |
+
+## Writing a good rule
+
+- Base the format on the provider's own documentation, and link to it in the pull request.
+- Match as narrowly as the format allows.
+- Avoid nested repeats such as `(a+)+`, which can make matching hang.
+- Make sure the fix steps end with the old secret no longer working.
+
+## Testing a rule
+
+Each rule needs at least one value that should match and one similar value that should not.
+
+**Never commit a real secret, even an expired one.** Build fake values while the test runs, so that no complete key is stored in the repository:
+
+```python
+fake_key = "acme_live_" + "a1B2" * 8
+```
+
+This also stops GitHub and other scanners from flagging our own tests.
