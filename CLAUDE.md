@@ -2,7 +2,7 @@
 
 A command line tool that finds secrets and security weaknesses in git history, shows where each came from, and explains how to fix it.
 
-**Status:** milestones 1 to 4 are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, and checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go. The next task is milestone 5 in `docs/ROADMAP.md`.
+**Status:** milestones 1 to 5 are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, and an optional check of dependencies. The next task is milestone 6 in `docs/ROADMAP.md`.
 
 ## Commands
 
@@ -28,6 +28,7 @@ leaktrail scan path/to/repository
 - **Rules for well-known secret types** (90 so far, listed in `docs/RULES.md`), plus lower-confidence detection of generic passwords.
 - **Vulnerability patterns run on current code only.** History is used to show who last changed the line, and when.
 - **Vulnerability patterns cover PHP, Python, JavaScript with TypeScript and React, Java, C# and Go.** PHP was first and has its own engine. The others share one in `src/leaktrail/detectors/code/`.
+- **Dependencies are looked up in OSV** only with `--check-dependencies`. OSV cannot compare WordPress versions, so LeakTrail does that itself.
 - **Fix steps put revoking the secret first** and cleaning the history second.
 - **The tool runs locally.** Anything that uses the network must be optional and off by default.
 - **The license is MIT.**

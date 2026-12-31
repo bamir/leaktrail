@@ -9,7 +9,7 @@ from importlib import resources
 
 from leaktrail import __version__
 from leaktrail.detectors.rules import SEVERITIES
-from leaktrail.findings import CodeFinding, Finding
+from leaktrail.findings import CodeFinding, DependencyFinding, Finding
 from leaktrail.reports import wording
 from leaktrail.scanner import ScanResult
 
@@ -49,7 +49,7 @@ Think before sharing this file.</p>
 </header>
 <main>
 {_overview(result)}
-{_body(result.findings, result.code_findings)}
+{_body(result.findings, result.code_findings, result.dependency_findings)}
 </main>
 <script>{script}</script>
 </body>
@@ -83,7 +83,11 @@ def _overview(result: ScanResult) -> str:
     return "\n".join(parts)
 
 
-def _body(findings: list[Finding], code: list[CodeFinding]) -> str:
+def _body(
+    findings: list[Finding],
+    code: list[CodeFinding],
+    dependencies: list[DependencyFinding],
+) -> str:
     parts = []
     if findings:
         parts.append(_START)
@@ -92,8 +96,8 @@ def _body(findings: list[Finding], code: list[CodeFinding]) -> str:
             "<p><strong>No secrets were found.</strong> LeakTrail can miss some, "
             "so this does not prove that there are none.</p>"
         )
-    if findings or code:
-        parts.append(_filters(findings, code))
+    if findings or code or dependencies:
+        parts.append(_filters(findings, code, dependencies))
     if findings:
         cards = "\n".join(
             _card(number, finding) for number, finding in enumerate(findings, 1)
@@ -106,19 +110,38 @@ def _body(findings: list[Finding], code: list[CodeFinding]) -> str:
         parts.append(
             f'{_CODE_START}\n<section aria-label="Risky code">\n{cards}\n</section>'
         )
+    if dependencies:
+        cards = "\n".join(
+            _dependency_card(number, finding)
+            for number, finding in enumerate(dependencies, 1)
+        )
+        parts.append(
+            f'{_DEPENDENCY_START}\n<section aria-label="Dependencies">\n{cards}\n</section>'
+        )
     if findings:
         parts.append(_CLEAN_HISTORY)
     return "\n".join(parts)
 
 
-def _filters(findings: list[Finding], code: list[CodeFinding]) -> str:
-    severities = Counter(finding.severity for finding in [*findings, *code])
-    # Only the current code is checked for weaknesses.
-    statuses = Counter([finding.still_present for finding in findings] + [True] * len(code))
+def _filters(
+    findings: list[Finding],
+    code: list[CodeFinding],
+    dependencies: list[DependencyFinding],
+) -> str:
+    severities = Counter(
+        finding.severity for finding in [*findings, *code, *dependencies]
+    )
+    # Only the current files are checked for weaknesses.
+    statuses = Counter(
+        [finding.still_present for finding in findings]
+        + [True] * (len(code) + len(dependencies))
+    )
     confidences = Counter(finding.confidence for finding in [*findings, *code])
+    confidences["high"] += len(dependencies)
     choices = [
         ("kind", "Type", [
-            ("secret", "Secrets", len(findings)), ("code", "Risky code", len(code))
+            ("secret", "Secrets", len(findings)), ("code", "Risky code", len(code)),
+            ("dependency", "Dependencies", len(dependencies)),
         ]),
         ("severity", "Severity", [
             (name, name.capitalize(), severities[name]) for name in SEVERITIES
@@ -190,6 +213,32 @@ data-status="current" data-confidence="{_text(finding.confidence)}">
 </article>"""
 
 
+def _dependency_card(number: int, finding: DependencyFinding) -> str:
+    severity = _text(finding.severity)
+    use = " Only used for development." if finding.development else ""
+    paths = "".join(f"<li><code>{_text(path)}</code></li>" for path in finding.paths)
+    remedies = [wording.remedy(weakness) for weakness in finding.vulnerabilities]
+    weaknesses = "".join(
+        f'<li><a href="{_text(weakness.url)}" rel="noreferrer">{_text(weakness.id)}</a> '
+        f"({_text(weakness.severity)}): {_text(weakness.summary)} "
+        f"<strong>{_text(remedy[0].upper() + remedy[1:])}.</strong></li>"
+        for weakness, remedy in zip(finding.vulnerabilities, remedies)
+    )
+    steps = "".join(f"<li>{_text(step)}</li>" for step in finding.fix)
+    return f"""<article id="dependency-{number}" data-kind="dependency" \
+data-severity="{severity}" data-status="current" data-confidence="high">
+<h2><span class="badge {severity}">{severity.capitalize()}</span> \
+<span data-search>{_text(finding.name)} {_text(finding.version)}</span></h2>
+<p data-search>{_text(wording.ecosystem(finding))}, with known weaknesses.{use}</p>
+<h3>Known weaknesses</h3>
+<ul data-search>{weaknesses}</ul>
+<h3>Where it is named</h3>
+<ul data-search>{paths}</ul>
+<h3>How to fix it</h3>
+<ol>{steps}</ol>
+</article>"""
+
+
 def _places(finding: Finding) -> str:
     groups = wording.group(finding.locations)
     # The steps say to edit these files, so leave out only places where the
@@ -255,6 +304,14 @@ _CODE_START = """<section class="start" id="risky-code">
 <p>These lines are in the code of the last commit. Open each file at the line shown, check whether the description fits, and follow the steps.</p>
 <p>LeakTrail follows a value only inside one function, so it misses some weaknesses.
 It can also report code that is safe for a reason it does not see.</p>
+</section>"""
+
+_DEPENDENCY_START = """<section class="start" id="dependencies">
+<h2>Dependencies with known weaknesses</h2>
+<p>These are packages, plugins and themes that your project uses. The weaknesses are
+published, so attackers know them too. The list comes from the public database
+<a href="https://osv.dev" rel="noreferrer">OSV</a>.</p>
+<p>Your project may not use the part that is weak. Updating is usually less work than finding out.</p>
 </section>"""
 
 _START = """<section class="start">

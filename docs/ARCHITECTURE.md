@@ -1,6 +1,6 @@
 # Architecture
 
-All five steps are built, except that severity does not yet depend on where a secret was found. See step 4. Risky code is found by a separate step, described under [Risky code](#risky-code).
+All five steps are built, except that severity does not yet depend on where a secret was found. See step 4. Risky code and dependencies are checked by separate steps, described under [Risky code](#risky-code) and [Dependencies](#dependencies).
 
 ## Overview
 
@@ -149,6 +149,40 @@ A value that is cleaned inside a block, such as that of an `if`, counts as clean
 - In PHP, a `global` variable is followed only if it was set earlier in the same file, outside any function.
 - Files nested more than 200 levels deep in PHP, or 100 in the other languages, are not checked. Real code is almost never like that. The report warns about it.
 
+## Dependencies
+
+This step runs only with `--check-dependencies`. It is the only part of LeakTrail that uses the network.
+
+1. `dependencies/files.py` reads names and exact versions from the dependency files at `HEAD`. It never starts a package manager, because that could run code of the repository.
+2. `dependencies/osv.py` asks the [OSV](https://osv.dev) database which of them have known weaknesses. The first question covers up to 500 packages at once. The full records are then read only for the packages that have some.
+3. Records of different databases that describe the same weakness become one.
+
+| Language | Files with exact versions | Files used when there is no lock file |
+|---|---|---|
+| JavaScript | `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml` | `package.json` |
+| PHP | `composer.lock`, `vendor/composer/installed.json` | `composer.json` |
+| Python | `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` and `==` in requirements files | `pyproject.toml` |
+| Go | `go.mod` | |
+| Java | `gradle.lockfile`, `pom.xml` | `build.gradle`, `build.gradle.kts` |
+| C# | `packages.lock.json`, `Directory.Packages.props`, `packages.config` | project files such as `.csproj` |
+| Rust, Ruby | `Cargo.lock`, `Gemfile.lock` | |
+| WordPress | `wp-includes/version.php`, the header of each plugin, and `style.css` of each theme | |
+
+**What is sent**
+
+- Only package names and versions go to `api.osv.dev`. File names, code and secrets do not. Addresses are never sent, because they can contain passwords, and a name or version that looks like a secret is left out.
+- For WordPress plugins and themes, only the name is sent. OSV has records for them but cannot compare their versions, and finds nothing when it is given one. LeakTrail reads all records of the plugin and compares the versions itself, in `dependencies/versions.py`.
+
+**Severity** is the rating given by the GitHub database. Without one, it comes from the CVSS 3 score. A weakness with neither is reported as medium. A package that is itself an attack is critical.
+
+**Known limits**
+
+- Many WordPress records name only the last version known to be affected. The report then says to use a newer one, because it cannot tell whether that one is fixed.
+- A private plugin or package with the same name as a public one is taken for the public one.
+- Only the plugin itself is looked up in `wp-content/plugins`, not the packages inside it, because its maker updates those. This also leaves out the packages of a plugin that you wrote yourself, unless you scan its own repository.
+- Dependencies without an exact version are counted, not looked up. In `pom.xml`, versions that come from another file are not known.
+- LeakTrail does not check whether your code uses the weak part of a package.
+
 ## Handling secrets safely
 
 - Raw values stay in memory only while scanning. They are never logged, cached or written to a report.
@@ -182,6 +216,7 @@ src/leaktrail/
     php/          checks for risky PHP code
     code/         checks for risky code in the other languages
   rules/          rule files
+  dependencies/   names and versions of dependencies, and the OSV lookup
   context.py      commit, author and current status, and who last changed a line
   findings.py     finding model and masking
   reports/        terminal, JSON and HTML output

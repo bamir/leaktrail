@@ -1,6 +1,6 @@
 """Wording shared by the reports that people read."""
 
-from leaktrail.findings import Location, Origin
+from leaktrail.findings import DependencyFinding, Location, Origin, Vulnerability
 from leaktrail.scanner import ScanResult
 
 
@@ -55,6 +55,21 @@ def place(versions: list[Location]) -> str:
     return f"{location.kind}{name}, line {location.line} ({short_id})"
 
 
+def ecosystem(finding: DependencyFinding) -> str:
+    kind = finding.ecosystem.partition(":")[2].lower()
+    if kind:  # "WordPress:Plugin"
+        return f"WordPress {kind}"
+    return "WordPress" if finding.ecosystem == "WordPress" else f"{finding.ecosystem} package"
+
+
+def remedy(weakness: Vulnerability) -> str:
+    if weakness.fixed:
+        return f"fixed in {escape(weakness.fixed)}"
+    if weakness.last_affected:
+        return f"known to affect versions up to {escape(weakness.last_affected)}"
+    return "no fixed version known"
+
+
 def summary(result: ScanResult) -> list[str]:
     stats = result.stats
     lines = [
@@ -64,6 +79,11 @@ def summary(result: ScanResult) -> list[str]:
         f"Checked {result.code_files} current code files, and found "
         f"{len(result.code_findings)} places with risky code.",
     ]
+    if result.dependencies is not None:
+        lines.append(
+            f"Read {result.dependencies} dependencies with an exact version, "
+            f"{len(result.dependency_findings)} of them with known weaknesses."
+        )
     if stats.skipped_binary or stats.skipped_large:
         lines.append(
             f"Skipped {stats.skipped_binary} binary files and "
@@ -93,5 +113,15 @@ def warnings(result: ScanResult) -> list[str]:
     if not result.code_complete:
         lines.append(
             "some current code files could not be checked for risky code."
+        )
+    if result.dependencies_unpinned:
+        lines.append(
+            f"{result.dependencies_unpinned} dependencies were not looked up, because "
+            "their exact version is not known. Commit a lock file to include them."
+        )
+    if not result.dependencies_complete:
+        lines.append(
+            "some dependencies were not checked, because a file could not be read "
+            "or osv.dev did not answer. Finding none does not mean there are none."
         )
     return lines

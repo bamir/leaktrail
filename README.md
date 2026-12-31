@@ -46,7 +46,7 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | Fix steps for each type of secret | ✅&nbsp;Works |
 | Check the current code for risky patterns, such as SQL built from user input, in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go | ✅&nbsp;Works |
 | Check code in other languages | 🔜&nbsp;Planned |
-| Check dependencies for known vulnerabilities | 🔜&nbsp;Planned |
+| Check dependencies, and WordPress plugins and themes, for known weaknesses (optional, uses the internet) | ✅&nbsp;Works |
 | Block new secrets before they are committed | 🔜&nbsp;Planned |
 
 See the [roadmap](docs/ROADMAP.md) for the build order.
@@ -59,6 +59,8 @@ flowchart TB
     B --> C["Look for secrets"]
     C --> D["Find who added each one,<br>when, and if it is still there"]
     P["Current code"] --> Q["Look for<br>risky patterns"]
+    P -. "only if you ask" .-> V["Look up dependencies<br>at osv.dev"]
+    V --> R
     D --> R["Report<br>text, HTML or JSON,<br>secrets masked"]
     Q --> R
     classDef source fill:#0b57c2,stroke:#0b57c2,color:#ffffff
@@ -71,7 +73,7 @@ flowchart TB
 
 | Principle | What it means |
 |---|---|
-| 🏠 **Local first** | Your code stays on your computer. |
+| 🏠 **Local first** | Your code stays on your computer. Only the optional dependency check uses the internet, and it sends just names and versions. |
 | 🙈 **Never expose a secret again** | Output is masked, and raw values are never saved. |
 | 📦 **Self-contained** | LeakTrail has its own detection engine and does not need another scanner installed. |
 | 🔧 **Fixes, not just alerts** | Every finding should come with a clear next step. |
@@ -125,6 +127,27 @@ CRITICAL  SQL built from user input
   rule: php-sql-injection, confidence: high
 ```
 
+### Dependencies
+
+LeakTrail can look up the packages your project uses in [OSV](https://osv.dev), a public database of known weaknesses:
+
+```bash
+leaktrail scan path/to/repository --check-dependencies
+```
+
+```
+HIGH  Dependency with known weaknesses  lodash 4.17.15
+  npm package, named in package-lock.json
+  high GHSA-35jh-r3h4-6jhm: Command Injection in lodash (fixed in 4.17.21)
+  high GHSA-p6mc-m468-83gw: Prototype Pollution in lodash (fixed in 4.17.19)
+  update to 4.17.21 or later
+```
+
+It reads the dependency files of npm, Yarn, pnpm, Composer, pip, Poetry, uv, PDM, Pipenv, Go, Maven, Gradle, NuGet, Cargo and Bundler. In a WordPress site, it also looks up WordPress itself, its plugins and its themes. The details are in [the architecture](docs/ARCHITECTURE.md#dependencies).
+
+> [!IMPORTANT]
+> This sends the names and versions of your dependencies to `osv.dev`, including the names of private packages. Nothing else is sent, and without this option LeakTrail does not use the internet.
+
 ### HTML report
 
 For a report with steps to fix each finding, save it as a web page and open it in your browser:
@@ -165,6 +188,8 @@ For a machine-readable report, use `leaktrail scan --format json`. See the [JSON
 
 - **Skipped files.** Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
 - **Weaknesses in code.** The code checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
+
+- **Dependencies without an exact version.** They are not looked up, and a warning says how many there are. Commit a lock file to include them.
 
 **Running the command**
 

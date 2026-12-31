@@ -33,7 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
         "Secrets are masked in the output. The code in the last commit is also "
         "checked for risky patterns, in PHP, Python, JavaScript, TypeScript, Java, "
         "C# and Go.",
-        epilog="Exit codes: 0 when the scan finished, with or without findings, "
+        epilog="Everything runs on this computer, except --check-dependencies. "
+        "Exit codes: 0 when the scan finished, with or without findings, "
         "and 2 when it could not.",
     )
     scan_parser.add_argument(
@@ -58,6 +59,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="save the report in this file, replacing it if it exists",
     )
+    scan_parser.add_argument(
+        "--check-dependencies",
+        action="store_true",
+        help="also look up dependencies in the last commit in the OSV database. "
+        "This sends their names and versions to osv.dev over the internet",
+    )
     return parser
 
 
@@ -78,7 +85,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if output is not None and (problem := _output_problem(output, Path(arguments.path))):
         parser.error(f"cannot save the report: {terminal.escape(problem)}")
     try:
-        result = scan(arguments.path, max(1, int(arguments.max_file_size * _MEGABYTE)))
+        result = scan(
+            arguments.path,
+            max(1, int(arguments.max_file_size * _MEGABYTE)),
+            check_dependencies=arguments.check_dependencies,
+        )
     except HistoryError as error:
         print(f"leaktrail: {terminal.escape(str(error))}", file=sys.stderr)
         return 2
@@ -92,9 +103,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         reason = terminal.escape(error.strerror or "unknown error")
         print(f"leaktrail: cannot save the report: {reason}", file=sys.stderr)
         return 2
+    dependencies = (
+        "" if result.dependencies is None
+        else f" and {len(result.dependency_findings)} dependencies with known weaknesses"
+    )
     print(
-        f"Found {len(result.findings)} possible secrets and "
-        f"{len(result.code_findings)} places with risky code. "
+        f"Found {len(result.findings)} possible secrets"
+        f"{',' if dependencies else ' and'} "
+        f"{len(result.code_findings)} places with risky code{dependencies}. "
         f"Report saved to {terminal.escape(str(output))}"
     )
     return 0

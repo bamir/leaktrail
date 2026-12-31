@@ -14,8 +14,12 @@
 | `scan.context_complete` | `false` if git could not read who added the secrets or changed the code, or the current files |
 | `scan.code_files` | Files in the last commit that were checked for risky code |
 | `scan.code_complete` | `false` if some of those files could not be checked |
+| `scan.dependencies` | Dependencies in the last commit with an exact version. `null` if `--check-dependencies` was not used |
+| `scan.dependencies_unpinned` | Dependencies that were not looked up, because their exact version is not known |
+| `scan.dependencies_complete` | `false` if a dependency file could not be read, or OSV did not answer |
 | `findings` | One entry for each different secret, most severe first |
 | `code_findings` | One entry for each kind of risky code on a line, most severe first |
+| `dependency_findings` | One entry for each version of a dependency with known weaknesses, most severe first |
 
 Each entry in `findings` has:
 
@@ -43,3 +47,16 @@ Each entry in `code_findings` has:
 | `last_changed` | The commit that last changed the line, with the same fields as `introduced`. `null` if unknown |
 
 The code itself is not included, because the line could contain a secret.
+
+Each entry in `dependency_findings` has:
+
+| Field | Meaning |
+|---|---|
+| `ecosystem`, `name`, `version` | The dependency. The ecosystem has the name that [OSV](https://osv.dev) uses, such as `npm`, `PyPI` or `WordPress:Plugin`. WordPress itself is `WordPress` |
+| `severity` | That of its most serious weakness |
+| `development` | `true` if it is only used for development, as far as the files tell |
+| `paths` | The files at `HEAD` that name it |
+| `fixed_version` | The version to update to. `null` if none is known to be free of the listed weaknesses |
+| `newer_than` | Set instead of `fixed_version` when only the last affected version is known |
+| `vulnerabilities` | The weaknesses: `id`, `aliases`, `summary`, `severity`, `fixed`, `last_affected` and `url` |
+| `fix` | Steps to fix it |
