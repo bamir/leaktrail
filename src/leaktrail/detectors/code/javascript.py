@@ -402,6 +402,10 @@ class _JavaScriptReader(BraceReader):
     def special(self, call: Call, start: int) -> Value | None:
         path, arguments = call.value.path, call.arguments
         first = arguments[0] if arguments else None
+        if call.value.word == "text" and first and call.value.text.startswith(
+            ("$(", "jQuery(")
+        ):
+            return Value()  # jQuery escapes it
         if path in ("require", "import") and first and first.literal is not None:
             result = Value()
             result.path = result.text = _module(first.literal)
@@ -448,7 +452,18 @@ def _module(name: str) -> str:
     return _MODULES.get(name, name)
 
 
+_LONG_LINE = 5000
+
+
+def _is_built(text: str) -> bool:
+    """Whether most of a file is in very long lines, as in the output of webpack."""
+    lengths = (len(line) for line in text.splitlines())
+    return sum(length for length in lengths if length > _LONG_LINE) > len(text) / 2
+
+
 def _check(text: str, path: str) -> list[tuple[int, str, bool]]:
+    if _is_built(text):
+        return []
     return _JavaScriptReader(path).find(text)
 
 

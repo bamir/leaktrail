@@ -36,6 +36,8 @@ RISKY = {
         "axios({method: 'get', url: req.body.url})",
     ],
     "xss": [
+        "let v = req.query.a; if (b) { v = escapeHtml(v) } res.send('<p>' + v)",
+        "var $p = $('#a'); $p.append('<a>' + location.hash)",
         "res.send(`<a href=\"${escapeHtml(req.query.u)}\">x</a>`)",
         'el.innerHTML = location.hash.slice(1)',
         "res.send('<h1>' + req.query.name + '</h1>')",
@@ -126,6 +128,9 @@ RISKY = {
 }
 
 SAFE = [
+    "let v = req.query.a; if (v != 's') { v = escapeHtml(v); res.send('<p>' + v) }",
+    "var $p = $('#a'); $p.append($('<a></a>').text(location.hash)[0])",
+    "a;" * 4000 + "eval(x)",  # the output of a build tool
     'const re = new RegExp(escapeRegExp(req.query.a))',
     "new RegExp('^a+$').test(req.query.a)",
     'ejs.render(template, { name: req.query.a })',

@@ -77,6 +77,13 @@ They reported 43 lines, 18 with high and 25 with low confidence. Not all were re
 
 They were not run on real projects in PHP, Java, C# or Go, only on examples. The findings of the older checks on Django, Ansible, Sentry and n8n did not change.
 
+**A PHP website.** The PHP checks were later tried on the code of a real website, which is not public, so its results are not listed here. They led to these fixes:
+
+- A value that was escaped inside an `if` was still reported inside that same `if`. This affected every language.
+- `array_map('intval', $values)` was not understood.
+- Text responses, bundled JavaScript, and the MD5 step of old encrypted key files caused false alarms.
+- Keys in lists that PHP has stored as text were missed.
+
 **What they miss.** Practice projects with weaknesses on purpose show the main limit. In NodeGoat, DVNA, Juice Shop and the Docker labs of PyGoat, LeakTrail found many of the weaknesses that stay inside one function, such as `eval` of a form field and SQL built from a login. In GoVWA it found only one, because that project passes user input to other functions before using it.
 
 False alarms that this test led to fixing include `StreamReader` reading the body of a request, a page address that was only changed and not replaced, and values cleaned by a class such as `HTMLFilter`.

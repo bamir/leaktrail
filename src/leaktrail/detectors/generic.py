@@ -16,7 +16,10 @@ _NAME = (
     rf"(?i:(?:(?P<password>{_PASSWORD_WORDS})|{_KEY_WORDS}))"
     r"(?P<tail>[A-Za-z0-9_.-]{0,30})"
 )
-_ASSIGN = r"\\?[\"'`]?\]?\s{0,5}(?::\s?[A-Za-z]{1,20}\s?=|:=|=>|={1,3}|:)\s{0,5}"
+_ASSIGN = (
+    r"\\?[\"'`]?\]?\s{0,5}(?::\s?[A-Za-z]{1,20}\s?=|:=|=>|={1,3}|:|"
+    r";s:\d{1,6}:)\s{0,5}"  # "name";s:5:"value" is how PHP stores a list as text
+)
 
 _QUOTED = re.compile(
     _NAME + _ASSIGN + r"[bru]?\\?"
@@ -118,7 +121,7 @@ def _is_likely_secret(value: str, *, is_password: bool, is_quoted: bool) -> bool
         # Without a digit or symbol, the value is usually an ordinary word or
         # the name of a variable, such as "newPassword".
         has_symbol = any(
-            not character.isalnum() and character not in "_-./:"
+            character.isascii() and not character.isalnum() and character not in "_-./:"
             for character in value
         )
         return (

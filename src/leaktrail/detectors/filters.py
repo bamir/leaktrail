@@ -30,6 +30,9 @@ _REFERENCE = re.compile(
     r"|(?:process\.env|os\.environ|getenv|import\.meta\.env|secrets\.)"
     r"|^(?:env|vault|ssm|secretsmanager|file|arn|op|ref|kms):"
     r"|^ENC[\[(]"
+    r"|^\$[a-z_]\w*(?:\[\w+\]|->\w)"  # "$user[0]:$user[1]" in PHP
+    r"|^\w+\[\w+=[\w-]+\]$"  # input[type=password] in a style sheet
+    r"|^(?i:anon(?:ymous)?@)"  # the usual password of an open FTP server
 )
 _PLACEHOLDER_PATTERNS = (
     _PLACEHOLDER_WORD,

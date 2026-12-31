@@ -310,6 +310,8 @@ def generic_secrets() -> list[tuple[str, str, str]]:
         ("settings.py", f'DB_PASSWORD = "{word}"', word),
         ("app.js", f"const config = {{ password: '{word}' }};", word),
         ("config.json", f'{{"smtpPassword": "{word}"}}', word),
+        ("options.php", f's:8:"password";s:{len(word)}:"{word}";', word),
+        ("dump.sql", f'\\"password\\";s:{len(word)}:\\"{word}\\";', word),
         ("client.ts", f'const password: string = "{word}";', word),
         (".env", f"DB_PASSWORD={word}\n", word),
         ("deploy.yml", f"  password: {word}\n", word),

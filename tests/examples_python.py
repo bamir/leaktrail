@@ -53,6 +53,7 @@ RISKY = {
         'import urllib.request\nurllib.request.urlopen(f"http://{request.args[\'h\']}/")',
     ],
     "xss": [
+        "v = request.args['a']\nif b:\n    v = escape(v)\nHttpResponse('<p>' + v)",
         ('from flask import Flask, request, redirect, render_template_string, send_file, '
          'escape\n'
          "@app.route('/')\n"
@@ -157,6 +158,7 @@ RISKY = {
 }
 
 SAFE = [
+    "v = request.args['a']\nif v:\n    v = escape(v)\n    HttpResponse('<p>' + v)",
     "re.search(re.escape(request.args['a']), text)",
     "re.search('^a+$', request.args['a'])",
     ("conn.search_s(base, 2, '(uid=' +"

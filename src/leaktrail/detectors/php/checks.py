@@ -73,6 +73,7 @@ _HOST_START = re.compile(r"(?i)https?://[^/?#%\s]{1,253}[/?#]")
 _PATH_START = re.compile(r"/[^/\\%]|[\w.-]{1,99}[/?#]|[?#]")
 _LOCATION_HEADER = re.compile(r"(?i)\s{0,9}(?:location|refresh)\s{0,9}:\s{0,9}")
 _ORIGIN_HEADER = re.compile(r"(?i)\s{0,9}access-control-allow-origin\s{0,9}:")
+_PLAIN_HEADER = re.compile(r"(?i)\s*content-type\s*:\s*(?:text/(?:plain|csv)|application/octet-stream)")
 _XPATH_START = re.compile(r"\s{0,9}(?:[a-z]{1,20}\()?\.?//?[\w*:-]{1,50}[\[/]")
 _WEAK_CIPHER = re.compile(r"(?i)^(?:des[3x]?|rc2|rc4|bf)\b|-ecb$")
 _WEB_START = re.compile(r"(?i)(?:https?|ftp)://")
@@ -212,6 +213,7 @@ class _Scope:
         self.captured = captured  # the outside variables that it can use
         self.values: dict[str, tuple[int, int]] = {}  # name: (flags, position)
         self.checked: set[str] = set()
+        self.is_plain = False  # the response is not a web page
 
     def get(self, name: str) -> tuple[int, int] | None:
         scope = self
@@ -286,7 +288,7 @@ class _Frame(_Level):
     __slots__ = ("bracket", "operand", "call", "arguments", "names", "literals",
                  "filter", "is_safe", "each", "scope", "start", "is_parameters",
                  "declares", "is_curl_address", "captured", "is_captured",
-                 "is_global")
+                 "is_global", "replaced")
 
     def __init__(self, bracket: str, start: int, operand: _Operand | None = None) -> None:
         super().__init__()
@@ -307,6 +309,9 @@ class _Frame(_Level):
         self.captured: list[str] = []  # the variables after "use"
         self.is_captured = False  # between the brackets after "use"
         self.is_global = False  # inside a "global $a, $b" statement
+        # What this block replaced. It comes back when the block ends, because
+        # the block may be skipped: (scope, name): (flags, position, was checked)
+        self.replaced: dict[tuple[_Scope, str], tuple[int, int, bool]] = {}
 
 
 def find(text: str) -> list[tuple[int, str, bool]]:
@@ -319,6 +324,7 @@ class _Reader:
         self.found: list[tuple[int, str, bool]] = []
         self.scope = self.file_scope = _Scope()
         self.in_script = False  # between <script> and </script>
+        self.last_iv = -1  # where a variable named $iv was last used
         self.is_json = False  # the page was declared to be JSON or a script
         self.frames = [_Frame("{", 0)]
         self.open = {"(": 0, "[": 0, "{": 0, '"': 0, "`": 0}
@@ -365,6 +371,8 @@ class _Reader:
 
     def _variable(self, name: str, start: int) -> None:
         frame = self.frames[-1]
+        if name == "iv":
+            self.last_iv = start
         if self.last.value in ("->", "?->", "::") and self.last.kind == SYMBOL:
             if frame.pending:  # $object->$name
                 frame.pending.variable = frame.pending.word = ""
@@ -695,6 +703,11 @@ class _Reader:
         outer = self.frames[-1]
         operand = frame.operand
         if frame.bracket == "{":
+            for (scope, name), (flags, start, was_checked) in frame.replaced.items():
+                new = scope.values.get(name, (0, 0))
+                scope.values[name] = (flags | new[0], start)
+                if was_checked:
+                    scope.checked.add(name)
             if frame.scope is not None:
                 self.scope = frame.scope
             return
@@ -823,16 +836,19 @@ class _Reader:
         names = operand.names or ([operand.variable] if operand.variable else [])
         for name in names:
             known = self.scope.get(name)
-            block = self._block_start()
+            block = self._block()
             may_not_run = operand.before in _CONDITIONAL
             old = 0
             if known is not None:
                 if is_kept:
                     old = known[0]
                     flags &= ~STARTS
-                elif may_not_run or known[1] < block:
+                elif may_not_run:
                     # The old value is still there if this part is skipped.
                     old = known[0]
+                elif block is not None and known[1] < block.start:
+                    block.replaced.setdefault(
+                        (self.scope, name), (*known, self.scope.is_checked(name)))
             if known is None and not flags:
                 if name.partition("[")[0] not in _REQUEST_VARIABLES:
                     if not is_kept:
@@ -840,13 +856,14 @@ class _Reader:
                     continue
             if not old:
                 self.scope.checked.discard(name)
-            self.scope.values[name] = (old | flags, start)
+            position = known[1] if known is not None and (is_kept or may_not_run) else start
+            self.scope.values[name] = (old | flags, position)
 
-    def _block_start(self) -> int:
+    def _block(self) -> _Frame | None:
         for frame in reversed(self.frames):
             if frame.bracket == "{":
-                return frame.start
-        return 0
+                return frame
+        return None
 
     # Checks
 
@@ -861,6 +878,8 @@ class _Reader:
 
     def _show(self, start: int, flags: int) -> None:
         """Check a value that becomes part of the page."""
+        if self.scope.is_plain:
+            return
         if flags & HTML:
             self._report("php-xss", start, flags)
         elif flags & JSON and not self.in_script and not self.is_json:
@@ -877,7 +896,9 @@ class _Reader:
             if name in ("curlopt_ssl_verifypeer", "curlopt_ssl_verifyhost"):
                 self._report("php-tls-check-disabled", self.before_last.start, SURE)
         elif self.before_last.kind == STRING and name == "session.cookie_httponly" or (
-            name == "httponly" and self.last.value == "=>"
+            # Guzzle and similar have an "HttpOnly" that only describes a cookie.
+            self.before_last.value in ("httponly", "cookie_httponly")
+            and self.last.value == "=>"
         ):
             self._report("php-insecure-cookie", self.before_last.start, 0)
         elif self.before_last.kind == STRING and self.last.value == "=>":
@@ -991,6 +1012,8 @@ class _Reader:
         elif name == "header":
             if frame.literals[:1] and _JSON_HEADER.match(frame.literals[0] or ""):
                 self.is_json = True
+            if frame.literals[:1] and _PLAIN_HEADER.match(frame.literals[0] or ""):
+                self.scope.is_plain = True
             if first & ORIGIN_HEADER and first & URL and first & SURE:
                 self._report("php-cors-any-site", start, SURE)
             if first & LOCATION and not first & FIXED:
@@ -1004,7 +1027,10 @@ class _Reader:
                 self._show(start, flags)
         elif name in _FAST_HASHES:
             index = 1 if name == "hash" else 0
-            if len(arguments) > index and arguments[index] & PASSWORD:
+            # With an iv, this makes a key to decrypt a file and stores nothing.
+            if len(arguments) > index and arguments[index] & PASSWORD and (
+                self.last_iv < frame.start
+            ):
                 self._report("php-weak-password-hash", start, SURE)
         elif name in _WEAK_RANDOM:
             return RANDOM
@@ -1030,6 +1056,12 @@ class _Reader:
             if everything & DANGERS and not (_ENCODING.get(name) == JSON and frame.is_safe):
                 flags |= _ENCODING.get(name, 0)
             return flags if flags & DANGERS else flags & ~SURE
+        if name == "array_map" and len(arguments := frame.arguments) > 1 and frame.literals[0]:
+            values = 0
+            for flags in arguments[1:]:
+                values |= flags
+            callback = frame.literals[0].lower().lstrip("\\")
+            return 0 if callback == name else self._result(callback, frame, values, values)
         if name == "filter_var":
             return _filtered(first, frame.filter)
         if name in _CLEANING:
