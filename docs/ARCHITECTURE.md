@@ -121,7 +121,7 @@ They share one engine in `detectors/code/`, which works in the same way:
 
 1. `lexer.py` splits the code into tokens and puts everything in brackets into a group. It knows the strings, comments and JSX of each language, and turns the indentation of Python into groups too.
 2. `engine.py` follows user input through expressions, variables and calls.
-3. `python.py`, `javascript.py`, `java.py`, `csharp.py` and `go.py` describe one language each: where user input comes from, what is dangerous, and what makes a value safe. They cover the standard library and common frameworks, such as Flask, Django, FastAPI, Express, Next.js, React, Spring, ASP.NET Core, Entity Framework, Gin and Echo. `braces.py` reads the statements that JavaScript, Java and C# have in common.
+3. `python.py`, `javascript.py`, `java.py`, `csharp.py` and `go.py` describe one language each: where user input comes from, what is dangerous, and what makes a value safe. They cover the standard library and common frameworks, such as Flask, Django, FastAPI, Express, NestJS, Next.js, React, Spring, ASP.NET Core, Entity Framework, Gin and Echo. `braces.py` reads the statements that JavaScript, Java and C# have in common.
 
 To add a language, write such a file and its rules, and add it to `LANGUAGES` in `detectors/code/__init__.py`.
 

@@ -198,6 +198,8 @@ _CLEANS_HTML = ("sanitiz", "purif", "escape", "clean", "stringify", "highlight",
 # Without a line break rule, these would continue the line before them.
 _CONTINUES = frozenset(("instanceof", "in", "as", "of", "satisfies"))
 _OPERATORS = frozenset(("typeof", "instanceof", "in", "as", "satisfies"))
+# Parameters with these decorators come from the request, in NestJS.
+_SENT = ("Query", "Param", "Body", "Headers")
 _LINK_ATTRIBUTES = frozenset(("href", "action", "formAction", "xlinkHref"))
 
 
@@ -283,6 +285,14 @@ class _JavaScriptReader(BraceReader):
         parts = list(split(group.parts, ","))
         for index, part in enumerate(parts):
             part = [token for token in part if not token.is_symbol("...")]
+            is_sent = False
+            while len(part) > 2 and part[0].is_symbol("@"):  # @Query("id") id: string
+                has_call = part[2].is_group("(")
+                is_sent |= part[1].is_name(*_SENT) and not (has_call and any(
+                    token.kind == NAME and token.value.startswith("Parse")
+                    for token in part[2].parts  # ParseIntPipe
+                ))
+                part = part[2 + has_call :]
             while len(part) > 1 and part[0].is_name("private", "public", "readonly", "protected"):
                 part = part[1:]
             if not part:
@@ -298,7 +308,8 @@ class _JavaScriptReader(BraceReader):
                     path = name  # it has a type that is not a web request
                 if not type_name:
                     path = self.spec.names.get(name, "")
-                scope.values[name] = (0, path, part[0].start)
+                flags = INPUT if is_sent and type_name not in ("number", "boolean") else 0
+                scope.values[name] = (flags, "" if flags else path, part[0].start)
             elif part[0].is_group("{"):
                 whole = Value()
                 after = parts[index + 1][0].value if index + 1 < len(parts) else ""

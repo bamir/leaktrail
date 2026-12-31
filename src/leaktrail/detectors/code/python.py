@@ -233,7 +233,12 @@ class _PythonReader(Reader):
                     self.body(body[0].parts, body[0].start, Scope(self.scope))
                 return end
             self._header(word, line[1:colon])
-            return index + colon + 1
+            after = index + colon + 1
+            while after < len(tokens) and not (
+                tokens[after].is_first or tokens[after].is_group("{")
+            ):
+                after = self.optional(tokens, after)  # if a: b = 1; c = 2
+            return after
         if word == "return":
             for part in list(split(line[1:], ","))[:1]:
                 self.returned(self.expression(part), token.start)

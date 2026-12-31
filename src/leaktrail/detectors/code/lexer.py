@@ -310,7 +310,7 @@ class _Lexer:
         opener = "${" if quote == "`" and syntax.has_regex else ""
         if syntax.triple_quotes and text.startswith(quote * 3, quote_at) and (
             quote == '"' or syntax.has_indentation
-        ):
+        ) and "@" not in prefix:  # in C#, @"""a""" is the text "a"
             is_long = True
             quote *= 3
             if syntax.has_preprocessor:  # C# allows even more quotes

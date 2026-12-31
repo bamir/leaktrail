@@ -101,6 +101,52 @@ def test_a_value_that_was_checked_is_less_certain(language, check, source, use):
     assert problem.confidence == "low"
 
 
+JAVA_START = "class A { void a(HttpServletRequest r) { "
+
+
+@pytest.mark.parametrize("language, code", [
+    (PYTHON, "a = request.args['a']\nif not a: a = 'x'\neval(a)\n"),
+    (PYTHON, "a = request.args['a']\nif b: c = 1; a = 'x'\neval(a)\n"),
+    (PYTHON, "if b:\n    a = request.args['a']\nelse: a = 'x'\neval(a)\n"),
+    (JAVASCRIPT, "let a = req.query.a; if (!a) a = 'x'; eval(a)"),
+    (JAVASCRIPT, "let a = req.query.a\nif (!a) a = 'x'\neval(a)"),
+    (JAVASCRIPT, "let a = ''; if (b) a = req.query.a; else a = 'x'; eval(a)"),
+    (JAVASCRIPT, "let a = req.query.a; if (b) for (const c of d) a = c; eval(a)"),
+    (JAVA, JAVA_START + 'String a = r.getParameter("a"); if (a == null) a = ""; '
+     "new HttpGet(a); }}"),
+    (CSHARP, 'var a = Request.Query["a"]; if (a == null) a = ""; Response.Redirect(a);'),
+])
+def test_a_value_replaced_only_sometimes_is_still_followed(language, code):
+    assert len(language.find(code)) == 1
+
+
+@pytest.mark.parametrize("language, code", [
+    (PYTHON, "a = request.args['a']\nif b: c = 1\na = 'x'\neval(a)\n"),
+    (JAVASCRIPT, "let a = req.query.a; if (b) c = 1; a = 'x'; run(a); fetch(a)"),
+    (JAVA, JAVA_START + 'String a = r.getParameter("a"); if (b) c = 1; a = "x"; '
+     "new HttpGet(a); }}"),
+    (CSHARP, 'var a = Request.Query["a"]; if (b) c = 1; a = "x"; Response.Redirect(a);'),
+])
+def test_a_value_that_is_always_replaced_is_not_followed(language, code):
+    assert not [p for p in language.find(code) if p.confidence == "high"]
+
+
+def test_quotes_at_the_edge_of_a_csharp_string():
+    code = 'var q = @"SELECT * FROM a WHERE b=""" + {} + @""""; db.Execute(q);'
+    assert len(CSHARP.find(code.replace("{}", 'Request.Query["b"]'))) == 1
+    assert not CSHARP.find(code.replace("{}", "b"))
+
+
+@pytest.mark.parametrize("parameter, count", [
+    ("@Query('a') a: string", 1), ("@Body() a: Data", 1), ("@Param('a') a", 1),
+    ("@Query('a') a: number", 0), ("@Param('a', ParseIntPipe) a: Id", 0),
+    ("@Inject('a') a: string", 0),
+])
+def test_nestjs_parameters(parameter, count):
+    code = f"class A {{ @Get() f({parameter}) {{ return fetch(a) }} }}"
+    assert len(JAVASCRIPT.find(code, "a.ts")) == count
+
+
 @pytest.mark.parametrize("language", ALL, ids=lambda language: language.name)
 @pytest.mark.parametrize("code", [
     "'", '"', "`", '"""', "'''", 'f"{a', '$"{a', "`${a", "/*", "//", "#", "/", "}", ")", "]",
@@ -121,7 +167,7 @@ HOSTILE = [
     "(", "[", "{", "a(", "a[", "{}", "()", "a=", "a=>", "a->", "a.", "a,", "a+", "a ? ", "a:",
     '"', "'", "`", '"""', 'f"{', '$"{', "`${", "'\\", "/*", "//", "#", "/", "/[", "/[a]", "=/[/]",
     "<a ", "<a>", "<a b={", "<a>{", "</a>", "a<", "a<b,", "a<b>", "new ", "new a(", "\n", " ", "\t",
-    "\n ", "a\n", "\\", "\\\n", "a:\n", "if a:\n", "function(){", "func(){", "lambda:", "lambda a:",
+    "\n ", "a\n", "\\", "\\\n", "a:\n", "if a:\n", "if a: ", "if a: b\n", "function(){", "func(){", "lambda:", "lambda a:",
     "class a{", "def f():\n", "for a in b ", "for(a of b)", "if(a)", "else ", "case a:", "import a,",
     "from a import b,", "@a\n", "a b ", "!", "-", "...", "0", "0.", "$", "_", "é", "a.b(c).",
     "x+=request.args;", "a=req.query;{a=1}", "f'{a:", "f'{a:{", "a in ", "a if b else ", "async ",

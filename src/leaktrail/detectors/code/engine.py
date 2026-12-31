@@ -307,6 +307,17 @@ class Reader:
         self.block(group.parts)
         self.blocks.pop()
 
+    def optional(self, tokens: Sequence[Token], index: int) -> int:
+        """Read one statement that may not run, such as that of an if without braces."""
+        if index >= len(tokens) or tokens[index].is_group("{"):
+            return index
+        self._enter()
+        self.blocks.append(tokens[index].start)
+        end = max(index + 1, self.statement(tokens, index))
+        self.blocks.pop()
+        self.depth -= 1
+        return end
+
     def body(self, tokens: Sequence[Token], start: int, scope: Scope) -> None:
         """Read the body of a function or class with its own variables."""
         self._enter()

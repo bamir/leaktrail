@@ -8,6 +8,7 @@ from leaktrail.detectors.code.lexer import GROUP, NAME, SYMBOL, Token
 _HEADERS = frozenset(
     "if while for foreach switch catch using lock synchronized with fixed try".split()
 )
+_CONDITIONAL = frozenset("if while for foreach".split())
 _SKIPPED = frozenset("else do finally export unsafe".split())
 _CLASSES = frozenset(
     "class interface enum struct record namespace module trait".split()
@@ -35,10 +36,14 @@ class BraceReader(Reader):
                     index += 1
                 if following.is_group("("):
                     self.header(token.value, following)
+                    if token.value in _CONDITIONAL:
+                        return self.optional(tokens, index + 2)
                     return index + 2
                 if token.value in ("using", "synchronized", "try"):
                     return index + 1
             elif token.value in _SKIPPED and not following.is_symbol("=", ".", ":"):
+                if token.value == "else":
+                    return self.optional(tokens, index + 1)
                 return index + 1
             elif token.value in ("case", "default"):
                 return self._case(tokens, index)
