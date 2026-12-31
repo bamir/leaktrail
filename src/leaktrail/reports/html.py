@@ -139,6 +139,8 @@ def _filters(
         [finding.still_present for finding in findings]
         + [True] * (len(code) + len(dependencies))
     )
+    places = Counter(finding.in_tests for finding in [*findings, *code])
+    places[False] += len(dependencies)
     confidences = Counter(finding.confidence for finding in [*findings, *code])
     confidences["high"] += len(dependencies)
     choices = [
@@ -151,6 +153,10 @@ def _filters(
         ]),
         ("status", "Where", [
             (value, label, statuses[key]) for key, (value, label) in _STATUS.items()
+        ]),
+        ("files", "Files", [
+            ("ordinary", "Ordinary files", places[False]),
+            ("tests", "Only tests, documentation or examples", places[True]),
         ]),
         ("confidence", "Confidence", [
             (name, name.capitalize(), confidences[name]) for name in ("high", "low")
@@ -181,14 +187,14 @@ def _card(number: int, finding: Finding) -> str:
     severity = _text(finding.severity)
     origin = wording.origin(finding.introduced)
     return f"""<article id="finding-{number}" data-kind="secret" data-severity="{severity}" \
-data-status="{status}" data-confidence="{_text(finding.confidence)}">
+data-status="{status}" data-files="{_files(finding)}" data-confidence="{_text(finding.confidence)}">
 <h2><span class="badge {severity}">{severity.capitalize()}</span> \
 <span data-search>{_text(finding.name)}</span></h2>
 <p><code>{_text(finding.masked)}</code> <span class="status {status}">{label}</span></p>
 <p data-search>{_text(origin[0].upper() + origin[1:])}.</p>
 <h3>Where it was found</h3>
 {_places(finding)}
-<h3>How to fix it</h3>
+{_note(finding, "It was only found")}<h3>How to fix it</h3>
 {_fix(finding)}
 <p class="quiet">Rule: {_text(finding.rule_id)}. Confidence: {_text(finding.confidence)}.</p>
 </article>"""
@@ -204,12 +210,13 @@ def _code_card(number: int, finding: CodeFinding) -> str:
         if finding.confidence == "low" else ""
     )
     return f"""<article id="code-{number}" data-kind="code" data-severity="{severity}" \
-data-status="current" data-confidence="{_text(finding.confidence)}">
+data-status="current" data-files="{_files(finding)}" \
+data-confidence="{_text(finding.confidence)}">
 <h2><span class="badge {severity}">{severity.capitalize()}</span> \
 <span data-search>{_text(finding.name)}</span></h2>
 <p data-search><code>{_text(finding.path)}:{finding.line}</code></p>
 <p>{_text(finding.description)}</p>
-<p data-search>{_text(origin[0].upper() + origin[1:])}.</p>
+{_note(finding, "This file is")}<p data-search>{_text(origin[0].upper() + origin[1:])}.</p>
 <h3>How to fix it</h3>
 {doubt}<ol>{steps}</ol>
 <p class="quiet">Rule: {_text(finding.rule_id)}. Confidence: {_text(finding.confidence)}.</p>
@@ -229,7 +236,8 @@ def _dependency_card(number: int, finding: DependencyFinding) -> str:
     )
     steps = "".join(f"<li>{_text(step)}</li>" for step in finding.fix)
     return f"""<article id="dependency-{number}" data-kind="dependency" \
-data-severity="{severity}" data-status="current" data-confidence="high">
+data-severity="{severity}" data-status="current" data-files="ordinary" \
+data-confidence="high">
 <h2><span class="badge {severity}">{severity.capitalize()}</span> \
 <span data-search>{_text(finding.name)} {_text(finding.version)}</span></h2>
 <p data-search>{_text(wording.ecosystem(finding))}, with known weaknesses.{use}</p>
@@ -240,6 +248,16 @@ data-severity="{severity}" data-status="current" data-confidence="high">
 <h3>How to fix it</h3>
 <ol>{steps}</ol>
 </article>"""
+
+
+def _files(finding: Finding | CodeFinding) -> str:
+    return "tests" if finding.in_tests else "ordinary"
+
+
+def _note(finding: Finding | CodeFinding, start: str) -> str:
+    if not finding.in_tests:
+        return ""
+    return f"<p>{start} in tests, documentation or examples.</p>\n"
 
 
 def _places(finding: Finding) -> str:

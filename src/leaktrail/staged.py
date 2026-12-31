@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from leaktrail.detectors import Detector
+from leaktrail.detectors.places import is_test_or_docs
 from leaktrail.detectors.rules import SEVERITIES
 from leaktrail.findings import mask
 from leaktrail.history import DEFAULT_MAX_BYTES, HistoryError, Repository
@@ -58,7 +59,7 @@ def check(path: str | os.PathLike[str], max_bytes: int = DEFAULT_MAX_BYTES) -> S
         StagedSecret(
             rule_id=match.rule.id,
             name=match.rule.name,
-            severity=match.rule.severity,
+            severity=match.rule.severity_for(is_test_or_docs(file)),
             confidence=match.rule.confidence,
             masked=mask(match.secret, match.rule),
             path=detector.redact(file),

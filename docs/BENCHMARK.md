@@ -36,7 +36,7 @@ LeakTrail's own findings are mostly test passwords and documentation examples:
 - 267 are likely passwords. In a random sample of 60, almost all were test passwords such as `password123`. A few were not passwords at all.
 - 159 are passwords in addresses, mostly documentation examples.
 
-Neither scanner can tell a test password from a real one, so this is the main thing to improve. Severity will take test and documentation folders into account in a later milestone.
+Neither scanner can tell a test password from a real one, so this is the main thing to improve. Since then, findings that are only in tests, documentation or examples rank lower. These numbers are from before that change.
 
 ### Fixed because of this comparison
 

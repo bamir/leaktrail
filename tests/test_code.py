@@ -193,7 +193,7 @@ def test_json_fields():
     assert report["format_version"] == 1 and report["findings"] == []
     assert set(report["code_findings"][0]) == {
         "rule_id", "name", "severity", "confidence", "path", "line", "object_id",
-        "last_changed", "description", "fix",
+        "last_changed", "description", "fix", "in_tests",
     }
 
 

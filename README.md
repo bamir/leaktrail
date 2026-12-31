@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/bamir/leaktrail/actions/workflows/tests.yml"><img src="https://github.com/bamir/leaktrail/actions/workflows/tests.yml/badge.svg?branch=main" alt="Test results"></a>
-  <img src="https://img.shields.io/badge/status-early%20development-ad4300" alt="Status: early development">
+  <img src="https://img.shields.io/badge/status-not%20released%20yet-ad4300" alt="Status: not released yet">
   <img src="https://img.shields.io/badge/python-3.11%20or%20later-0b57c2" alt="Python 3.11 or later">
   <img src="https://img.shields.io/badge/runtime%20dependencies-none-1a7f37" alt="Runtime dependencies: none">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a7f37" alt="License: MIT"></a>
@@ -26,7 +26,7 @@
 </p>
 
 > [!WARNING]
-> **Status: early development.** The first version of the scanner works, but it will miss some secrets and report some harmless values. Do not rely on it to protect a real project.
+> **Status: getting ready for a first release.** The features below work, but we have not measured how many secrets LeakTrail misses on real projects, and it reports some harmless values. Use it as one check among several, not as your only protection.
 
 ## Why
 
@@ -233,6 +233,7 @@ The file holds no secrets, so you can commit it. Check changes to it as carefull
 - **"Still in the code"** looks at the last commit of the branch you are on, not at changes you have not committed.
 - **The author is whoever the commit names.** Git does not check this, so do not treat it as proof.
 - **`confidence: low`** marks likely passwords, not certain ones. Check them before acting.
+- **Tests, documentation and examples rank lower.** Likely passwords, passwords in addresses, JSON Web Tokens, private keys and risky code get a lower severity if they are only there. Keys of a known service, such as a GitHub token, keep theirs, because real ones end up in tests too. Nothing is hidden, but `--fail-on high` no longer stops on the ones ranked below `high`.
 
 **What a scan can miss**
 

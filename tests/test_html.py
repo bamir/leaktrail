@@ -133,13 +133,14 @@ def test_filters_match_the_findings():
     content = page(finding(rules["npm-token"]), finding(present=False),
                    finding(present=None))
     cards = [
-        (a["data-severity"], a["data-status"], a["data-confidence"])
+        (a["data-severity"], a["data-status"], a["data-files"], a["data-confidence"])
         for a in content.all("article")
     ]
-    assert cards == [("critical", "current", "high"), ("medium", "history", "low"),
-                     ("medium", "unknown", "low")]
+    assert cards == [("critical", "current", "ordinary", "high"),
+                     ("medium", "history", "ordinary", "low"),
+                     ("medium", "unknown", "ordinary", "low")]
     offered = {(i["name"], i["value"]) for i in content.all("input") if "name" in i}
-    names = ("severity", "status", "confidence")
+    names = ("severity", "status", "files", "confidence")
     assert offered == {pair for card in cards for pair in zip(names, card)} | {
         ("kind", "secret")
     }
