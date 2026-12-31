@@ -59,6 +59,6 @@ This step needs internet access and sends package names and versions to OSV, so 
 
 ## Measuring quality
 
-From milestone 1 onward, results are compared with an established scanner on the same test repository. We record what LeakTrail misses and what it wrongly reports. The other scanner is a benchmark only, never part of LeakTrail.
+From milestone 1 onward, results are compared with established scanners. We record what LeakTrail misses and what it wrongly reports. The other scanners are a benchmark only, never part of LeakTrail.
 
 The results are in [BENCHMARK.md](BENCHMARK.md).
