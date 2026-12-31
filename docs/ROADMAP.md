@@ -38,6 +38,7 @@ Each milestone should be useful by itself. There are no fixed dates.
 
 - [x] Choose the first language: PHP
 - [x] About 10 patterns, such as SQL built from user input, `eval`, disabled certificate checks and weak hashing
+- [x] The same kinds of patterns for Python, JavaScript with TypeScript and React, Java, C# and Go
 
 Only current code is scanned here. History is used to show who last changed the line, and when.
 

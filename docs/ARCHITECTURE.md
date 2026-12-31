@@ -1,6 +1,6 @@
 # Architecture
 
-All five steps are built, except that severity does not yet depend on where a secret was found. See step 4. Risky PHP code is found by a separate step, described under [Risky code](#risky-code).
+All five steps are built, except that severity does not yet depend on where a secret was found. See step 4. Risky code is found by a separate step, described under [Risky code](#risky-code).
 
 ## Overview
 
@@ -91,13 +91,41 @@ The HTML report has two more protections:
 
 ## Risky code
 
-This step reads only the PHP files at `HEAD`. Their contents come from the same single pass over the history, so no file is read twice.
+This step reads only the files at `HEAD`. Their contents come from the same single pass over the history, so no file is read twice. The end of the file name decides the language:
+
+| Language | Files |
+|---|---|
+| PHP | `.php`, `.phtml`, `.inc`, `.php5`, `.php7`, `.php8` |
+| Python | `.py`, `.pyw` |
+| JavaScript, TypeScript and React | `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts` |
+| Java | `.java` |
+| C# | `.cs` |
+| Go | `.go` |
+
+Minified files (`.min.js`), type declarations (`.d.ts`) and some generated files (`.pb.go`, `.designer.cs`, `.g.cs`, `.generated.cs`) are left out, because nobody edits them by hand.
+
+After the checks, `git blame` finds the commit that last changed each line. Changes to spaces are ignored. This is often the commit that introduced the problem, but not always, so reports say "last changed".
+
+Reports do not show the line of code itself, because it could contain a secret.
+
+### PHP
 
 1. `detectors/php/lexer.py` splits the code into tokens. Comments, HTML and the inside of strings are therefore never mistaken for code. The HTML is kept as text, because it decides whether an escaped value is safe.
 2. `detectors/php/checks.py` goes through the tokens once and follows user input, such as `$_GET`, through variables and strings. It reports a problem when the input reaches something dangerous, such as a database query. Functions that make a value safe, such as `htmlspecialchars` for pages, are taken into account.
    - The place where the value is used counts too. A value from `real_escape_string` still needs quotes around it in the query, and `htmlspecialchars` does not stop a `javascript:` address at the start of a link.
    - A function sees only its own variables, those named by `global`, and those a closure lists after `use`.
-3. `git blame` finds the commit that last changed the line. Changes to spaces are ignored. This is often the commit that introduced the problem, but not always, so reports say "last changed".
+
+### The other languages
+
+They share one engine in `detectors/code/`, which works in the same way:
+
+1. `lexer.py` splits the code into tokens and puts everything in brackets into a group. It knows the strings, comments and JSX of each language, and turns the indentation of Python into groups too.
+2. `engine.py` follows user input through expressions, variables and calls.
+3. `python.py`, `javascript.py`, `java.py`, `csharp.py` and `go.py` describe one language each: where user input comes from, what is dangerous, and what makes a value safe. They cover the standard library and common frameworks, such as Flask, Django, FastAPI, Express, NestJS, Next.js, React, Spring, ASP.NET Core, Entity Framework, Gin and Echo. `braces.py` reads the statements that JavaScript, Java and C# have in common.
+
+To add a language, write such a file and its rules, and add it to `LANGUAGES` in `detectors/code/__init__.py`.
+
+### Confidence and limits
 
 **Confidence** is low when something seems to have checked the value first, such as `in_array` or `preg_match`, and for checks that are often false alarms.
 
@@ -107,12 +135,12 @@ This step reads only the PHP files at `HEAD`. Their contents come from the same 
 - The result of a function that LeakTrail does not know is treated as safe.
 - The code is read from top to bottom, so loops and branches are only approximated.
 - Data from the database is not treated as user input, so stored attacks are missed.
-- Code after the short opening tag `<?` is not read. `<?php` and `<?=` are.
+- In the languages other than PHP, functions, types and frameworks that LeakTrail does not know are not followed. Parameters count as user input only where the framework makes that clear, as with `@RequestParam` in Spring or the public actions of an ASP.NET controller.
+- Templates in files of their own, such as Razor, Vue and JSP, are not read.
+- In PHP, code after the short opening tag `<?` is not read. `<?php` and `<?=` are.
 - `json_encode` output is reported with low confidence unless the same file sends a JSON header first, the output is inside a `<script>` tag, or `JSON_HEX_TAG` is used. A header sent from another file is not seen. Inside a `<script>` tag, the option `JSON_UNESCAPED_SLASHES` makes the output unsafe, and this is missed.
-- A `global` variable is followed only if it was set earlier in the same file, outside any function.
-- Files nested more than 200 levels deep, which real code never is, are not checked. The report warns about it.
-
-Reports do not show the line of code itself, because it could contain a secret.
+- In PHP, a `global` variable is followed only if it was set earlier in the same file, outside any function.
+- Files nested more than 200 levels deep in PHP, or 100 in the other languages, are not checked. Real code is almost never like that. The report warns about it.
 
 ## Handling secrets safely
 
@@ -134,7 +162,7 @@ A repository can be hostile. LeakTrail must:
 - switch off `core.fsmonitor`, a setting that names a program for git to run
 - ignore replacement objects and grafts, which can hide the real history
 - escape control characters in file names before printing them
-- keep rules simple enough that a crafted file cannot make matching hang, and read PHP code in one pass with limited nesting
+- keep rules simple enough that a crafted file cannot make matching hang, and read code in one pass with limited nesting
 
 ## Layout
 
@@ -145,6 +173,7 @@ src/leaktrail/
   scanner.py      runs the detectors over the history
   detectors/      rule matching and randomness scoring
     php/          checks for risky PHP code
+    code/         checks for risky code in the other languages
   rules/          rule files
   context.py      commit, author and current status, and who last changed a line
   findings.py     finding model and masking

@@ -7,7 +7,7 @@ import fakes
 import pytest
 
 from leaktrail.cli import main
-from leaktrail.detectors import php
+from leaktrail.detectors.php import PHP
 from leaktrail.findings import CodeFinding, Origin
 from leaktrail.history import HistoryError, Repository
 from leaktrail.reports import html, terminal
@@ -44,6 +44,27 @@ def test_only_current_php_files_are_checked(repo):
     assert places(result) == [("src/a.php", 2, "php-xss"), ("src/copy.php", 2, "php-xss")]
     assert result.code_files == 3 and result.code_complete
     assert result.findings == []
+
+
+def test_every_language_is_checked(repo):
+    repo.write("a.php", RISKY)
+    repo.write("a.py", "eval(request.args['a'])\n")
+    repo.write("a.jsx", "const a = eval(req.query.a)\n")
+    repo.write("a.java", "class A { void a(HttpServletRequest r) {\n"
+                         "new HttpGet(r.getParameter(\"a\")); } }\n")
+    repo.write("a.cs", "class A { void B() {\nResponse.Redirect(Request.Query[\"a\"]); } }\n")
+    repo.write("a.go", "func a(r *http.Request) {\nhttp.Get(r.FormValue(\"a\"))\n}\n")
+    # The same content under a name of another language is read as that language.
+    repo.write("copy.go", "eval(request.args['a'])\n")
+    commit(repo, "Add", "Ana")
+    result = scan(repo.path)
+    assert sorted(places(result)) == [
+        ("a.cs", 2, "cs-open-redirect"), ("a.go", 2, "go-ssrf"),
+        ("a.java", 2, "java-ssrf"), ("a.jsx", 1, "js-code-injection"),
+        ("a.php", 2, "php-xss"), ("a.py", 1, "py-code-injection"),
+    ]
+    assert result.code_files == 7 and result.code_complete
+    assert all(f.last_changed.author == "Ana" for f in result.code_findings)
 
 
 def test_shows_who_last_changed_the_line(repo):
@@ -112,7 +133,7 @@ def test_files_that_cannot_be_checked_are_reported(repo):
     result = scan(repo.path)
     assert places(result) == [("good.php", 2, "php-xss")]
     assert result.code_files == 1 and not result.code_complete
-    assert "some current PHP files could not be checked" in terminal.render(result)
+    assert "some current code files could not be checked" in terminal.render(result)
 
 
 def test_repository_settings_cannot_run_programs_or_hide_a_change(repo, tmp_path):
@@ -152,13 +173,13 @@ def test_reports_describe_the_problem_without_showing_the_code(
     assert main(["scan", str(repo.path), "--format", output_format]) == 0
     output = capsys.readouterr().out
     assert secret not in output
-    rule = php.rules()["php-sql-injection"]
+    rule = PHP.rules()["php-sql-injection"]
     for part in (rule.name, rule.description, "Ana", ".php"):
         assert part in output
 
 
 def code_finding(rule_id="php-xss", path="a.php", author="Ana", confidence="high"):
-    rule = php.rules()[rule_id]
+    rule = PHP.rules()[rule_id]
     return CodeFinding(
         rule_id=rule.id, name=rule.name, severity=rule.severity, confidence=confidence,
         path=path, line=3, object_id="b" * 40,
@@ -176,10 +197,10 @@ def test_json_fields():
     }
 
 
-@pytest.mark.parametrize("rule_id", php.rules())
+@pytest.mark.parametrize("rule_id", PHP.rules())
 def test_html_shows_every_rule_with_its_steps(rule_id):
     content = Page(html.render(ScanResult(code_findings=[code_finding(rule_id)])))
-    rule = php.rules()[rule_id]
+    rule = PHP.rules()[rule_id]
     for part in (rule.name, rule.description, *rule.fix):
         assert part in content.cards[0]
     # Nothing was leaked, so there is no history to clean.

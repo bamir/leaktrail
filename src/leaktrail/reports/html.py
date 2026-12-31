@@ -252,8 +252,7 @@ def _fix(finding: Finding) -> str:
 
 _CODE_START = """<section class="start" id="risky-code">
 <h2>Risky code</h2>
-<p>These lines are in the PHP files of the last commit. Open each file at the line
-shown, check whether the description fits, and follow the steps.</p>
+<p>These lines are in the code of the last commit. Open each file at the line shown, check whether the description fits, and follow the steps.</p>
 <p>LeakTrail follows a value only inside one function, so it misses some weaknesses.
 It can also report code that is safe for a reason it does not see.</p>
 </section>"""

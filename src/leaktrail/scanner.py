@@ -8,8 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from leaktrail import context
-from leaktrail.detectors import Detector, php
-from leaktrail.detectors.php.lexer import TooDeep
+from leaktrail.detectors import Detector
+from leaktrail.detectors.code import language_of
+from leaktrail.detectors.code.language import Problem, TooDeep
 from leaktrail.detectors.rules import SEVERITIES, Rule
 from leaktrail.findings import CodeFinding, Finding, mask
 from leaktrail.history import (
@@ -53,12 +54,12 @@ def scan(
     key = secrets.token_bytes(32)
     found: dict[bytes, _Secret] = {}
     current = _current_code(repository, result)
-    problems: dict[str, list[php.Problem]] = {}
+    problems: dict[str, list[tuple[bytes, Problem]]] = {}
     for item in repository.read(result.stats, max_bytes):
         _scan_item(detector, item, key, found)
         if item.kind == "file" and item.object_id in current:
             try:
-                problems[item.object_id] = php.find(item.text)
+                problems[item.object_id] = _problems(item.text, current[item.object_id])
             except TooDeep:
                 pass  # counted below
     if len(problems) < len(current):  # too large, binary, missing or too deep
@@ -74,34 +75,46 @@ def scan(
     result.context_complete = known.complete
     result.findings = [_finding(secret, known) for secret in found.values()]
     result.findings.sort(key=_order)
-    result.code_findings = _code_findings(repository, result, current, problems, redact)
+    result.code_findings = _code_findings(repository, result, problems, redact)
     return result
 
 
 def _current_code(repository: Repository, result: ScanResult) -> dict[str, list[bytes]]:
-    """The paths of each PHP file version at HEAD."""
+    """The paths of each file version at HEAD, in the languages that are checked."""
     current: dict[str, list[bytes]] = {}
     try:
         for object_id, path in repository.current_files():
-            if php.is_php(path.decode("utf-8", "replace")):
+            if language_of(path.decode("utf-8", "replace")) is not None:
                 current.setdefault(object_id, []).append(path)
     except HistoryError:
         result.code_complete = False
     return current
 
 
+def _problems(text: str, paths: list[bytes]) -> list[tuple[bytes, Problem]]:
+    """Check one file version. Copies of it can have names of different languages."""
+    found: dict[tuple[str, str], list[Problem]] = {}
+    problems = []
+    for path in paths:
+        name = path.decode("utf-8", "replace")
+        language = language_of(name)
+        key = language.name, name.rpartition(".")[2].lower()
+        if key not in found:
+            found[key] = language.find(text, name)
+        problems += [(path, problem) for problem in found[key]]
+    return problems
+
+
 def _code_findings(
     repository: Repository,
     result: ScanResult,
-    current: dict[str, list[bytes]],
-    problems: dict[str, list[php.Problem]],
+    problems: dict[str, list[tuple[bytes, Problem]]],
     redact: Callable[[str], str],
 ) -> list[CodeFinding]:
-    lines = {
-        path: {problem.line for problem in found}
-        for object_id, found in problems.items() if found
-        for path in current[object_id]
-    }
+    lines: dict[bytes, set[int]] = {}
+    for found in problems.values():
+        for path, problem in found:
+            lines.setdefault(path, set()).add(problem.line)
     if not lines:
         return []
     origins, is_complete = context.last_changes(repository, lines, redact)
@@ -120,8 +133,7 @@ def _code_findings(
             fix=problem.rule.fix,
         )
         for object_id, found in problems.items()
-        for path in current[object_id]
-        for problem in found
+        for path, problem in found
     ]
     findings.sort(
         key=lambda finding: (

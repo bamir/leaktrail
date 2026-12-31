@@ -1,7 +1,30 @@
-# LeakTrail
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg">
+    <img src="docs/images/banner-light.svg" alt="LeakTrail" width="720">
+  </picture>
+</h1>
 
-Find secrets and security weaknesses buried in your git history, and learn how to fix them.
+<p align="center">
+  Find secrets and security weaknesses buried in your git history, and learn how to fix them.
+</p>
 
+<p align="center">
+  <a href="https://github.com/bamir/leaktrail/actions/workflows/tests.yml"><img src="https://github.com/bamir/leaktrail/actions/workflows/tests.yml/badge.svg?branch=main" alt="Test results"></a>
+  <img src="https://img.shields.io/badge/status-early%20development-ad4300" alt="Status: early development">
+  <img src="https://img.shields.io/badge/python-3.11%20or%20later-0b57c2" alt="Python 3.11 or later">
+  <img src="https://img.shields.io/badge/runtime%20dependencies-none-1a7f37" alt="Runtime dependencies: none">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#development-setup">Setup</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="#things-to-know">Things to know</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
+
+> [!WARNING]
 > **Status: early development.** The first version of the scanner works, but it will miss some secrets and report some harmless values. Do not rely on it to protect a real project.
 
 ## Why
@@ -14,25 +37,43 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 
 | Feature | Status |
 |---|---|
-| Scan every branch and tag for API keys, tokens, private keys and likely passwords | Works |
-| Mask secrets in all output | Works |
-| Show who added each secret, when, and whether it is still in the current code | Works |
-| JSON output | Works |
-| HTML report with filters | Works |
-| Fix steps for each type of secret | Works |
-| Check the current PHP code for risky patterns, such as SQL built from user input | Works |
-| Check code in other languages | Planned |
-| Check dependencies for known vulnerabilities | Planned |
-| Block new secrets before they are committed | Planned |
+| Scan every branch and tag for API keys, tokens, private keys and likely passwords | ✅&nbsp;Works |
+| Mask secrets in all output | ✅&nbsp;Works |
+| Show who added each secret, when, and whether it is still in the current code | ✅&nbsp;Works |
+| JSON output | ✅&nbsp;Works |
+| HTML report with filters | ✅&nbsp;Works |
+| Fix steps for each type of secret | ✅&nbsp;Works |
+| Check the current code for risky patterns, such as SQL built from user input, in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go | ✅&nbsp;Works |
+| Check code in other languages | 🔜&nbsp;Planned |
+| Check dependencies for known vulnerabilities | 🔜&nbsp;Planned |
+| Block new secrets before they are committed | 🔜&nbsp;Planned |
 
 See the [roadmap](docs/ROADMAP.md) for the build order.
 
+## How it works
+
+```mermaid
+flowchart TB
+    A[("Git history")] --> B["Read each unique file version once"]
+    B --> C["Look for secrets"]
+    C --> D["Find who added each one,<br>when, and if it is still there"]
+    P["Current code"] --> Q["Look for<br>risky patterns"]
+    D --> R["Report<br>text, HTML or JSON,<br>secrets masked"]
+    Q --> R
+    classDef source fill:#0b57c2,stroke:#0b57c2,color:#ffffff
+    classDef report fill:#1a7f37,stroke:#1a7f37,color:#ffffff
+    class A,P source
+    class R report
+```
+
 ## Principles
 
-- **Local first.** Your code stays on your computer.
-- **Never expose a secret again.** Output is masked, and raw values are never saved.
-- **Self-contained.** LeakTrail has its own detection engine and does not need another scanner installed.
-- **Fixes, not just alerts.** Every finding should come with a clear next step.
+| Principle | What it means |
+|---|---|
+| 🏠 **Local first** | Your code stays on your computer. |
+| 🙈 **Never expose a secret again** | Output is masked, and raw values are never saved. |
+| 📦 **Self-contained** | LeakTrail has its own detection engine and does not need another scanner installed. |
+| 🔧 **Fixes, not just alerts** | Every finding should come with a clear next step. |
 
 ## Development setup
 
@@ -49,6 +90,8 @@ pytest
 
 ## Usage
 
+### Scan a repository
+
 Scan the full history of a repository on your computer:
 
 ```bash
@@ -64,9 +107,14 @@ CRITICAL  GitHub token  ghp_********  STILL IN THE CODE
   rule: github-token, confidence: high
 ```
 
-To see that version of the file, run `git show 3f2a9c81d0` in the repository. **This prints the real secret.**
+To see that version of the file, run `git show 3f2a9c81d0` in the repository.
 
-Risky code in the PHP files of the last commit is listed after the secrets:
+> [!CAUTION]
+> **That command prints the real secret.**
+
+### Risky code
+
+Risky code in the last commit is listed after the secrets:
 
 ```
 CRITICAL  SQL built from user input
@@ -76,41 +124,68 @@ CRITICAL  SQL built from user input
   rule: php-sql-injection, confidence: high
 ```
 
+### HTML report
+
 For a report with steps to fix each finding, save it as a web page and open it in your browser:
 
 ```bash
 leaktrail scan path/to/repository --format html --output leaktrail-report.html
 ```
 
-The page is one file and loads nothing from the internet. It hides the secrets, but shows author names, email addresses and file names, so think before sharing it.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png">
+    <img src="docs/images/report-light.png" alt="Part of an HTML report: filters for type, severity, place and confidence, then a critical GitHub token finding with a masked value, who added it, where it was found and steps to fix it" width="720">
+  </picture>
+  <br>
+  <sub>Part of a report on a made-up repository with fake secrets.</sub>
+</p>
+
+The page is one file and loads nothing from the internet.
+
+> [!IMPORTANT]
+> The page hides the secrets, but shows author names, email addresses and file names, so think before sharing it.
+
+### JSON output
 
 For a machine-readable report, use `leaktrail scan --format json`. See the [JSON format](docs/JSON.md).
 
-Things to know:
+### Things to know
 
-- The same secret in several places is one finding. The text report shows up to 5 places, and JSON shows all of them.
-- `history only` does not mean safe. Anyone with a copy of the repository can still read the secret, so revoke it.
-- "Still in the code" looks at the last commit of the branch you are on, not at changes you have not committed.
-- The author is whoever the commit names. Git does not check this, so do not treat it as proof.
-- Findings with `confidence: low` are likely passwords, not certain ones. Check them before acting.
-- Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
-- The PHP checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
-- `--output` works with every format, and replaces the file if it exists.
-- A scan that finishes exits with code 0, even if it found something. Code 2 means it could not finish.
+**Reading the results**
+
+- **One finding per secret.** The same secret in several places is one finding. The text report shows up to 5 places, and JSON shows all of them.
+- **`history only` does not mean safe.** Anyone with a copy of the repository can still read the secret, so revoke it.
+- **"Still in the code"** looks at the last commit of the branch you are on, not at changes you have not committed.
+- **The author is whoever the commit names.** Git does not check this, so do not treat it as proof.
+- **`confidence: low`** marks likely passwords, not certain ones. Check them before acting.
+
+**What a scan can miss**
+
+- **Skipped files.** Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
+- **Weaknesses in code.** The code checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
+
+**Running the command**
+
+- **`--output`** works with every format, and replaces the file if it exists.
+- **Exit codes.** A scan that finishes exits with code `0`, even if it found something. Code `2` means it could not finish.
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md): how the scanner works
-- [Roadmap](docs/ROADMAP.md): what gets built, and in what order
-- [Detection rules](docs/RULES.md): the rule format and how to add one
-- [JSON output](docs/JSON.md): the fields in the JSON report
-- [Benchmark](docs/BENCHMARK.md): how results compare with another scanner
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
+| Page | What it covers |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | How the scanner works |
+| [Roadmap](docs/ROADMAP.md) | What gets built, and in what order |
+| [Detection rules](docs/RULES.md) | The rule format and how to add one |
+| [JSON output](docs/JSON.md) | The fields in the JSON report |
+| [Benchmark](docs/BENCHMARK.md) | How results compare with another scanner |
+| [Contributing](CONTRIBUTING.md) | How to work on LeakTrail |
+| [Security policy](SECURITY.md) | How to report a security problem |
 
 ## Responsible use
 
-Only scan repositories that you own or have permission to test. Never use a secret you find to access someone else's account or system.
+> [!IMPORTANT]
+> Only scan repositories that you own or have permission to test. Never use a secret you find to access someone else's account or system.
 
 ## License
 

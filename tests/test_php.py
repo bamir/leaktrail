@@ -4,8 +4,8 @@ import time
 
 import pytest
 
-from leaktrail.detectors import php
-from leaktrail.detectors.php.lexer import TooDeep
+from leaktrail.detectors.code.language import TooDeep
+from leaktrail.detectors.php import PHP
 
 RISKY = {
     "php-sql-injection": [
@@ -195,7 +195,7 @@ SAFE = [
 
 
 def found(code):
-    return [problem.rule.id for problem in php.find("<?php " + code)]
+    return [problem.rule.id for problem in PHP.find("<?php " + code)]
 
 
 @pytest.mark.parametrize(
@@ -225,13 +225,13 @@ def test_functions_that_open_files_and_addresses(code, expected):
 
 
 def test_json_without_a_header_is_less_certain():
-    [problem] = php.find("<?php echo json_encode($_GET);")
+    [problem] = PHP.find("<?php echo json_encode($_GET);")
     assert problem.confidence == "low"
 
 
 def test_every_rule_has_an_example():
-    assert set(RISKY) == set(php.rules())
-    for rule in php.rules().values():
+    assert set(RISKY) == set(PHP.rules())
+    for rule in PHP.rules().values():
         assert rule.fix and rule.description
 
 
@@ -242,15 +242,15 @@ def test_every_rule_has_an_example():
 ])
 def test_a_value_that_was_checked_is_less_certain(check):
     include = "include $_GET['p'] . '.php';"
-    [problem] = php.find(f"<?php {include}")
+    [problem] = PHP.find(f"<?php {include}")
     assert problem.confidence == "high"
-    [problem] = php.find(f"<?php {check} {include}")
+    [problem] = PHP.find(f"<?php {check} {include}")
     assert problem.confidence == "low"
 
 
 def test_line_numbers_and_repeats():
     code = "<html>\n<?php\n\necho $_GET['a'], $_GET['b'];\n$x = 'a\nb';\n?>\n<?= $_GET['c'] ?>"
-    assert [problem.line for problem in php.find(code)] == [4, 8]
+    assert [problem.line for problem in PHP.find(code)] == [4, 8]
 
 
 @pytest.mark.parametrize("name, expected", [
@@ -258,7 +258,7 @@ def test_line_numbers_and_repeats():
     ("a.py", False), ("php", False), ("a.php.txt", False),
 ])
 def test_php_files_are_recognized(name, expected):
-    assert php.is_php(name) == expected
+    assert PHP.matches(name) == expected
 
 
 @pytest.mark.parametrize("code", [
@@ -267,8 +267,8 @@ def test_php_files_are_recognized(name, expected):
     '"${a', '"$a[', "?", "echo", "new", "(int)", "case", "if (", '"$a}{$b)"',
 ])
 def test_broken_code_does_not_stop_the_scan(code):
-    php.find("<?php " + code)
-    php.find("<?php " + code + " echo $_GET['a'];")
+    PHP.find("<?php " + code)
+    PHP.find("<?php " + code + " echo $_GET['a'];")
 
 
 HOSTILE = {
@@ -287,7 +287,7 @@ def test_crafted_files_cannot_make_the_checks_hang(piece):
     text = "<?php " + piece * (400_000 // len(piece))
     start = time.perf_counter()
     try:
-        php.find(text)
+        PHP.find(text)
     except TooDeep:
         pass
     assert time.perf_counter() - start < 20

@@ -55,3 +55,20 @@ They reported 33 lines, 20 with high and 13 with low confidence. Not all were re
 - `wp-includes/functions.php` prints the name of a JSONP function from the address. Other code checks it first, which LeakTrail cannot see.
 
 One mistake was fixed because of this test: a value that was turned into a number inside a `foreach` loop was still treated as user input.
+
+## Checks for more languages, December 2026
+
+The checks for Python, JavaScript, TypeScript, Java, C# and Go were run on the current code of Django, Redash, Outline, MinIO, Tomcat, Jellyfin and eShop, without their tests: 8,891 files, 56 million characters. As with PHP, this shows how noisy the checks are, not what they miss.
+
+They reported 43 lines, 18 with high and 25 with low confidence. Not all were reviewed.
+
+- 13 turn certificate checks off. Whether that is a problem depends on where the connection goes.
+- 12 are HTML given to React without visible cleaning. Several are email templates that the project fills itself.
+- 7 run text as code on purpose, such as the shell command of Django.
+- 7 use user input in a redirect or a file path.
+- 3 are tokens made with predictable random numbers. They only tell requests in the browser apart, so they are false alarms.
+- 1 sends a password to an outside service as a SHA-1 hash.
+
+**What they miss.** Practice projects with weaknesses on purpose show the main limit. In NodeGoat, DVNA, Juice Shop and the Docker labs of PyGoat, LeakTrail found many of the weaknesses that stay inside one function, such as `eval` of a form field and SQL built from a login. In GoVWA it found only one, because that project passes user input to other functions before using it.
+
+False alarms that this test led to fixing include `StreamReader` reading the body of a request, a page address that was only changed and not replaced, and values cleaned by a class such as `HTMLFilter`.
