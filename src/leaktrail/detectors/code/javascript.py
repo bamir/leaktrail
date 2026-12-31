@@ -166,7 +166,7 @@ _SPEC = Spec(
         "resolve format from values entries keys assign useState useMemo promisify "
         "Buffer update digest all text json fromEntries"
     ) | {"new URL", "new URLSearchParams", "new String", "new Array", "new Set"},
-    keeps_start=words("trim trimStart trimEnd toString String concat toLowerCase"),
+    keeps_start=words("URL trim trimStart trimEnd toString String concat toLowerCase"),
     cleaning=words("replace replaceAll match normalize sanitize clean stripTags"),
     escaping={
         **dict.fromkeys(
@@ -319,7 +319,10 @@ class _JavaScriptReader(BraceReader):
             part = super().member(value, name)
             part.flags |= BROWSER
             return part
-        return super().member(value, name)
+        part = super().member(value, name)
+        if name == "href":  # new URL(location.href).href is still on this site
+            part.flags |= value.flags & (FIXED_HOST | FIXED_PATH)
+        return part
 
     def unpack(self, pattern: Token, value: Value) -> None:
         if pattern.value == "[" and value.path == "useSearchParams()":

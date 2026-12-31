@@ -225,7 +225,7 @@ def test_functions_that_open_files_and_addresses(code, expected):
 
 
 def test_json_without_a_header_is_less_certain():
-    [problem] = php.find("<?php echo json_encode($_GET);")
+    [problem] = PHP.find("<?php echo json_encode($_GET);")
     assert problem.confidence == "low"
 
 

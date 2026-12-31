@@ -46,6 +46,27 @@ def test_only_current_php_files_are_checked(repo):
     assert result.findings == []
 
 
+def test_every_language_is_checked(repo):
+    repo.write("a.php", RISKY)
+    repo.write("a.py", "eval(request.args['a'])\n")
+    repo.write("a.jsx", "const a = eval(req.query.a)\n")
+    repo.write("a.java", "class A { void a(HttpServletRequest r) {\n"
+                         "new HttpGet(r.getParameter(\"a\")); } }\n")
+    repo.write("a.cs", "class A { void B() {\nResponse.Redirect(Request.Query[\"a\"]); } }\n")
+    repo.write("a.go", "func a(r *http.Request) {\nhttp.Get(r.FormValue(\"a\"))\n}\n")
+    # The same content under a name of another language is read as that language.
+    repo.write("copy.go", "eval(request.args['a'])\n")
+    commit(repo, "Add", "Ana")
+    result = scan(repo.path)
+    assert sorted(places(result)) == [
+        ("a.cs", 2, "cs-open-redirect"), ("a.go", 2, "go-ssrf"),
+        ("a.java", 2, "java-ssrf"), ("a.jsx", 1, "js-code-injection"),
+        ("a.php", 2, "php-xss"), ("a.py", 1, "py-code-injection"),
+    ]
+    assert result.code_files == 7 and result.code_complete
+    assert all(f.last_changed.author == "Ana" for f in result.code_findings)
+
+
 def test_shows_who_last_changed_the_line(repo):
     repo.write("a.php", RISKY)
     first = commit(repo, "Add", "Ana")

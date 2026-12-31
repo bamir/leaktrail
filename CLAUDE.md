@@ -2,7 +2,7 @@
 
 A command line tool that finds secrets and security weaknesses in git history, shows where each came from, and explains how to fix it.
 
-**Status:** milestones 1 to 4 are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, and checks for risky PHP code. The next task is milestone 5 in `docs/ROADMAP.md`.
+**Status:** milestones 1 to 4 are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, and checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go. The next task is milestone 5 in `docs/ROADMAP.md`.
 
 ## Commands
 
@@ -27,7 +27,7 @@ leaktrail scan path/to/repository
 - **Read each unique blob once** with `git rev-list --objects --all` and `git cat-file --batch`. Do not scan commit by commit.
 - **Start with about 25 well-known secret types**, plus lower-confidence detection of generic passwords.
 - **Vulnerability patterns run on current code only.** History is used to show who last changed the line, and when.
-- **PHP is the first language for vulnerability patterns.**
+- **Vulnerability patterns cover PHP, Python, JavaScript with TypeScript and React, Java, C# and Go.** PHP was first and has its own engine. The others share one in `src/leaktrail/detectors/code/`.
 - **Fix steps put revoking the secret first** and cleaning the history second.
 - **The tool runs locally.** Anything that uses the network must be optional and off by default.
 

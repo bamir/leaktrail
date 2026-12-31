@@ -93,6 +93,7 @@ RISKY = {
 }
 
 SAFE = [
+    servlet('resp.getWriter().println("<p>" + HTMLFilter.filter(req.getParameter("a")));'),
     servlet('PreparedStatement ps = conn.prepareStatement("SELECT * FROM a WHERE b = ?");\n'
             'ps.setString(1, req.getParameter("b"));\nps.executeQuery();'),
     servlet('int id = Integer.parseInt(req.getParameter("id"));\n'

@@ -60,6 +60,7 @@ _SECRET_NAME = re.compile(
     r"(?i)(?:token|secret|passw(?:or)?d|passphrase|pwd|nonce|salt|otp|csrf|"
     r"api_?key|session_?id|reset_?(?:code|key))\d?$"
 )
+_CLEANER_NAME = re.compile(r"(?i)(?:filter|escaper|sanitizer|purifier|encoder|cleaner)$")
 _CHECK_NAME = re.compile(r"(?i)valid|allow|permit|verif|^_*(?:is|check|assert)_?safe")
 _SQL_START = re.compile(
     r"(?i)[\s(]{0,50}(?:select|insert\s{1,9}(?:ignore\s{1,9})?into|update|"
@@ -75,7 +76,7 @@ _UNSAFE_CONTEXT = re.compile(
     r"<[a-z][^<>\"']{0,99}\s[a-z-]{1,30}=)$"
 )
 _REDIRECT_PREFIX = re.compile(r"redirect:")
-_PLAIN_TYPE = re.compile(r"(?i)(?:text|application)/(?!html|xhtml)[\w.+-]{1,40}")
+_PLAIN_TYPE = re.compile(r"(?i)(?:text|application|message)/(?!html|xhtml)[\w.+-]{1,40}")
 _GETTER = re.compile(r"get[A-Z]|[Tt]o_?[Ss]tring")
 
 ASSIGNMENTS = frozenset(
@@ -946,6 +947,10 @@ class Reader:
         result.word = word
         both = everything | value.receiver
         is_passing = word in spec.passing or value.path in spec.passing
+        if not value.receiver & DANGERS and _CLEANER_NAME.search(
+            value.text.rpartition(".")[0]
+        ):
+            is_passing = False  # HTMLFilter.filter(value)
         kept = both & (EITHER_RANDOM | (PASSWORD | TEXTS if is_passing else 0))
         if (source := spec.sources.get(result.path)) is not None:
             kept |= source

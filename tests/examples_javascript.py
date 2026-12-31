@@ -76,6 +76,7 @@ RISKY = {
 }
 
 SAFE = [
+    "const u = new URL(location.href); u.searchParams.set('a', '1'); location.assign(u.href)",
     "res.send(`<p title=\"${escapeHtml(req.query.u)}\">x</p>`)",
     "db.query('SELECT * FROM a WHERE b = ' + mysql.escape(req.query.b))",
     "res.download(req.params.file, { root: folder })",

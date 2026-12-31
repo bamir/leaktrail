@@ -20,7 +20,7 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | JSON output | Works |
 | HTML report with filters | Works |
 | Fix steps for each type of secret | Works |
-| Check the current PHP code for risky patterns, such as SQL built from user input | Works |
+| Check the current code for risky patterns, such as SQL built from user input, in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go | Works |
 | Check code in other languages | Planned |
 | Check dependencies for known vulnerabilities | Planned |
 | Block new secrets before they are committed | Planned |
@@ -66,7 +66,7 @@ CRITICAL  GitHub token  ghp_********  STILL IN THE CODE
 
 To see that version of the file, run `git show 3f2a9c81d0` in the repository. **This prints the real secret.**
 
-Risky code in the PHP files of the last commit is listed after the secrets:
+Risky code in the last commit is listed after the secrets:
 
 ```
 CRITICAL  SQL built from user input
@@ -94,7 +94,7 @@ Things to know:
 - The author is whoever the commit names. Git does not check this, so do not treat it as proof.
 - Findings with `confidence: low` are likely passwords, not certain ones. Check them before acting.
 - Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
-- The PHP checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
+- The code checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
 - `--output` works with every format, and replaces the file if it exists.
 - A scan that finishes exits with code 0, even if it found something. Code 2 means it could not finish.
 

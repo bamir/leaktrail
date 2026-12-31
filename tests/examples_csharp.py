@@ -88,6 +88,8 @@ RISKY = {
 }
 
 SAFE = [
+    controller('public IActionResult A() { using var r = new StreamReader(Request.Body);'
+               ' return Ok(); }'),
     controller('public IActionResult A(string id) { var cmd = new SqlCommand('
                '"SELECT * FROM a WHERE b = @id", conn);\n'
                ' cmd.Parameters.AddWithValue("@id", id); return View(); }'),

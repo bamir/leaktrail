@@ -23,6 +23,11 @@ def _is_html(call: Call) -> bool:
     return any("html" in (argument.literal or "") for argument in call.arguments[1:])
 
 
+def _is_file_name(call: Call) -> bool:
+    """A StreamReader can also read a stream, such as the body of the request."""
+    return not call.arguments[0].path.endswith(("Body", "Stream", "Stream()"))
+
+
 def _has_tag(call: Call) -> bool:
     return bool(call.arguments and call.arguments[0].flags & HTML_TEXT)
 
@@ -64,7 +69,8 @@ _SINKS = by_word([
     *(Sink(f"Directory.{name}", PATH, "path-traversal")
       for name in words("GetFiles EnumerateFiles GetDirectories Delete CreateDirectory")),
     *(Sink(f"new {name}", PATH, "path-traversal")
-      for name in words("FileStream StreamReader StreamWriter")),
+      for name in words("FileStream StreamWriter")),
+    Sink("new StreamReader", PATH, "path-traversal", when=_is_file_name),
     Sink("PhysicalFile", PATH, "path-traversal"),
     *(Sink(f"*.{name}", URL, "ssrf", when=_is_web_client)
       for name in words("GetAsync GetStringAsync GetStreamAsync GetByteArrayAsync PostAsync "
@@ -175,9 +181,7 @@ _NOT_INPUT = NUMBERS | words("CancellationToken FromServices")
 
 class _CSharpReader(BraceReader):
     spec = _SPEC
-    syntax = Syntax(
-        triple_quotes=True, has_generics=True, has_preprocessor=True
-    )
+    syntax = Syntax(triple_quotes=True, has_generics=True, has_preprocessor=True)
     keyword_symbol = ":"
     is_typed_first = True
     has_expression_bodies = True
