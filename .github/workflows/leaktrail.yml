@@ -1,0 +1,18 @@
+# The example from the README, run on LeakTrail itself. The only difference is
+# that it installs the version being tested instead of the one on main.
+name: LeakTrail
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the whole history
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: pip install git+https://github.com/bamir/leaktrail@${{ github.sha }}
+      - run: leaktrail scan --fail-on high
