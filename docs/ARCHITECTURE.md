@@ -44,12 +44,15 @@ Git stores identical file content only once, as an object called a blob. LeakTra
 
 **Known formats.** Many providers use a recognizable key format. These rules are precise and carry high confidence.
 
+**Speed.** After the first 8 million characters, `workers.py` divides the texts over up to 8 processes. Each one sends back only masked values and keyed hashes, so raw secrets stay in the process that found them. The patterns for generic secrets are only tried where a name such as `password` was found, because trying them at every character is slow.
+
 **Generic secrets.** Passwords have no fixed format. LeakTrail looks for assignments to names such as `password` or `secret`, then measures how random the value is. These findings carry lower confidence.
 
-- A password needs a digit or a symbol. One made only of letters looks like an ordinary word or variable name, so it is missed.
+- A password in quotes needs a digit or a symbol. One made only of letters looks like an ordinary word or variable name, so it is missed. Without quotes, in settings and commands, 8 letters are enough.
 - A value under a name such as `token` or `secret` needs at least 12 characters and a digit, because those names are common in ordinary code.
 - Values with spaces are ignored, because they are almost always sentences.
-- Values without quotes are only checked in configuration files and connection strings.
+- Values without quotes are only checked in configuration files, connection strings, commands such as `--password=value`, variables such as `DB_PASSWORD=value` and addresses such as `?token=value`.
+- `Authorization` headers are checked too. A `Basic` value counts only if it decodes to a name and a password.
 - Lists that PHP has stored as text, such as `s:6:"apiKey";s:32:"...";` in a cache file or a database copy, are checked as well.
 
 **False alarm filters.** Placeholders such as `changeme` and `your-key-here`, references to environment variables, file paths, web addresses and version numbers are filtered out. Findings that are still wrong can be left out with a [baseline](#prevention).
@@ -245,6 +248,7 @@ src/leaktrail/
   baseline.py     known findings to leave out
   history.py      git history reader
   scanner.py      runs the detectors over the history
+  workers.py      checks texts, on several processors if there are many
   detectors/      rule matching and randomness scoring
     php/          checks for risky PHP code
     code/         checks for risky code in the other languages

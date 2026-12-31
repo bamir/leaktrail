@@ -110,7 +110,7 @@ def test_page_is_ascii_and_keeps_other_characters():
     assert "Jürgen 李" in Page(raw).cards[0]
 
 
-@pytest.mark.parametrize("rule", [*load_rules(), generic.RULE], ids=lambda r: r.id)
+@pytest.mark.parametrize("rule", [*load_rules(), *generic.RULES], ids=lambda r: r.id)
 def test_every_secret_type_has_steps_in_the_right_order(rule):
     [card] = page(finding(rule)).cards
     steps = [card.index(step) for step in rule.fix]

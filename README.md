@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/bamir/leaktrail/actions/workflows/tests.yml"><img src="https://github.com/bamir/leaktrail/actions/workflows/tests.yml/badge.svg?branch=main" alt="Test results"></a>
-  <img src="https://img.shields.io/badge/status-not%20released%20yet-ad4300" alt="Status: not released yet">
+  <img src="https://img.shields.io/badge/status-beta-ad4300" alt="Status: beta">
   <img src="https://img.shields.io/badge/python-3.11%20or%20later-0b57c2" alt="Python 3.11 or later">
   <img src="https://img.shields.io/badge/runtime%20dependencies-none-1a7f37" alt="Runtime dependencies: none">
   <a href="https://github.com/bamir/leaktrail/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a7f37" alt="License: MIT"></a>
@@ -19,6 +19,7 @@
 
 <p align="center">
   <a href="#features">Features</a> ·
+  <a href="#supported-languages">Languages</a> ·
   <a href="#install">Install</a> ·
   <a href="#usage">Usage</a> ·
   <a href="#things-to-know">Things to know</a> ·
@@ -26,7 +27,7 @@
 </p>
 
 > [!WARNING]
-> **Status: getting ready for a first release.** The features below work, but we have not measured how many secrets LeakTrail misses on real projects, and it reports some harmless values. Use it as one check among several, not as your only protection.
+> **Status: beta.** The features below work, but LeakTrail misses secrets. In our [benchmark](https://github.com/bamir/leaktrail/blob/main/docs/BENCHMARK.md) on labelled files from real projects, it found about a third of them, and it also reports some harmless values. Use it as one check among several, not as your only protection.
 
 ## Why
 
@@ -51,6 +52,23 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | Fail an automatic check when something is found, and leave out known findings | ✅&nbsp;Works |
 
 See the [roadmap](https://github.com/bamir/leaktrail/blob/main/docs/ROADMAP.md) for the build order.
+
+## Supported languages
+
+**Secrets are found in any language.** LeakTrail searches every text file, whatever it is written in, including settings files and documentation.
+
+**Risky code is checked in these languages:**
+
+| Language | Files | Frameworks it knows, among others |
+|---|---|---|
+| PHP | `.php`, `.phtml`, `.inc` | WordPress |
+| Python | `.py`, `.pyw` | Flask, Django, FastAPI |
+| JavaScript and TypeScript | `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts` | React, Next.js, Express, NestJS |
+| Java | `.java` | Spring |
+| C# | `.cs` | ASP.NET Core, Entity Framework |
+| Go | `.go` | Gin, Echo |
+
+**Dependencies** can also be checked for Rust and Ruby. See [which files are read](https://github.com/bamir/leaktrail/blob/main/docs/ARCHITECTURE.md#dependencies).
 
 ## How it works
 
@@ -252,7 +270,7 @@ The file holds no secrets, so you can commit it. Check changes to it as carefull
 | [Roadmap](https://github.com/bamir/leaktrail/blob/main/docs/ROADMAP.md) | What gets built, and in what order |
 | [Detection rules](https://github.com/bamir/leaktrail/blob/main/docs/RULES.md) | The rule format and how to add one |
 | [JSON output](https://github.com/bamir/leaktrail/blob/main/docs/JSON.md) | The fields in the JSON report |
-| [Benchmark](https://github.com/bamir/leaktrail/blob/main/docs/BENCHMARK.md) | How results compare with another scanner |
+| [Benchmark](https://github.com/bamir/leaktrail/blob/main/docs/BENCHMARK.md) | How results compare with other scanners |
 | [Contributing](https://github.com/bamir/leaktrail/blob/main/CONTRIBUTING.md) | How to work on LeakTrail |
 | [Security policy](https://github.com/bamir/leaktrail/blob/main/SECURITY.md) | How to report a security problem |
 

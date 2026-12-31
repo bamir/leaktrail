@@ -28,10 +28,9 @@ class Detector:
         matches: list[Match] = []
         for found in self._known(text):
             matches = _merge(matches, found)
-        for spans in generic.find(text, path):
+        for rule, spans in generic.find(text, path):
             matches = _merge(
-                matches,
-                (Match(generic.RULE, start, end, text[start:end]) for start, end in spans),
+                matches, (Match(rule, start, end, text[start:end]) for start, end in spans)
             )
         return matches
 
