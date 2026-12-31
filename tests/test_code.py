@@ -57,7 +57,12 @@ def test_shows_who_last_changed_the_line(repo):
     assert found.last_changed == Origin(
         first, "Ana", "ana@example.com", "2026-01-01T10:00:00+05:30"
     )
-    repo.write("a.php", "<?php\necho $_GET['b'];\n")
+    # Someone else's line now has the number that Ana's line had at first.
+    repo.write("a.php", "<?php\necho $_GET['b'];\nif ($b) {\n    echo $_GET['a'];\n}\n")
+    commit(repo, "Add above", "Eve", day=2)
+    found = scan(repo.path).code_findings
+    assert [(f.line, f.last_changed.author) for f in found] == [(2, "Eve"), (4, "Ana")]
+    repo.write("a.php", "<?php\necho $_GET['b'] . 1;\n")
     second = commit(repo, "Change", "Ben", day=3)
     [found] = scan(repo.path).code_findings
     assert (found.last_changed.commit, found.last_changed.author) == (second, "Ben")

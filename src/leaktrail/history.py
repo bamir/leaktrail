@@ -232,6 +232,8 @@ class Repository:
                         commits[line] = found.group(1).decode()
             if blame.wait() != 0:
                 raise HistoryError("git could not tell who changed a file")
+            if len(commits) < len(lines):
+                raise HistoryError("git did not say who changed some lines")
         finally:
             _stop(blame)
         return commits

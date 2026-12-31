@@ -27,6 +27,9 @@ RISKY = {
     "foreach ($_POST as $a) { if ($x) { $a = 1; } $db->query('SELECT ' . $a); }",
         "$db->query('SELECT ' . htmlspecialchars($_GET['a']));",
         "$db->query('SELECT ' . $request->query->get('a'));",
+    "$a = urldecode(urlencode($_GET['a'])); $db->query(\"SELECT * FROM b WHERE a = '$a'\");",
+    "pg_query($c, \"SELECT 1 WHERE a = '\" . pg_escape_identifier($_GET['a']) . \"'\");",
+    "$a = pg_escape_identifier($_GET['a']); pg_query($c, \"SELECT 1 WHERE a = '$a'\");",
     ],
     "php-code-injection": [
         "eval($_POST['code']);",
@@ -56,12 +59,15 @@ RISKY = {
     ],
     "php-ssrf": [
         "$c = curl_init($_GET['url']);",
-        "curl_setopt($c, CURLOPT_URL, 'https://' . $_GET['host']);",
+        "curl_init('http://' . filter_var($_GET['ip'], FILTER_VALIDATE_IP));",
+    "curl_setopt($c, CURLOPT_URL, 'https://' . $_GET['host']);",
         "curl_setopt_array($c, [CURLOPT_POST => 1, CURLOPT_URL => $_POST['u']]);",
     ],
     "php-xss": [
         "echo $_GET['q'];",
         "echo 'a', $_GET['q'];",
+        "echo htmlspecialchars_decode(htmlspecialchars($_GET['q']));",
+        "echo filter_var($_GET['q'], FILTER_DEFAULT, FILTER_FLAG_STRIP_LOW);",
         "?><p><?= $_GET['q'] ?></p><?php",
         "print('Hello ' . strtoupper($_GET['q']));",
         "echo \"Hello {$_GET['q']}\";",
@@ -114,6 +120,8 @@ SAFE = [
     "$search->query($_GET['q']);",
     "foreach ($_POST['a'] as $a) { $a = (int) $a; $b[] = $a; } $db->query('SELECT ' . $b);",
     "$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT); $db->query('SELECT ' . $id);",
+    "pg_query($c, 'SELECT * FROM ' . pg_escape_identifier($_GET['a']));",
+    "$db->query('SELECT ' . filter_var($_GET['ip'], FILTER_VALIDATE_IP));",
     # Not code
     "// eval($_GET['a']);\n# system($_GET['a']);\n/* echo $_GET['a']; */",
     "$a = 'eval($_GET[1]);'; $b = <<<'X'\necho $_GET['a'];\nX;",

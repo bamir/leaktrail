@@ -31,7 +31,10 @@ FIXED = FIXED_HOST | FIXED_PATH
 INPUT = DANGERS | SURE
 STRONG_RANDOM = 1 << 15  # also made with a safe random function
 EITHER_RANDOM = RANDOM | STRONG_RANDOM
-EVERYTHING = (1 << 16) - 1
+URL_ENCODED = 1 << 16  # decoding it would bring the dangers back
+HTML_ENCODED = 1 << 17
+IDENTIFIER = 1 << 18  # escaped as an SQL name, which is not safe inside '...'
+EVERYTHING = (1 << 19) - 1
 
 _REQUEST_VARIABLES = frozenset(("_GET", "_POST", "_REQUEST", "_COOKIE"))
 _SERVER_KEYS = {
@@ -78,6 +81,15 @@ _CLEANING = frozenset(
     "str_replace str_ireplace preg_replace preg_replace_callback addslashes "
     "strip_tags strtr realpath escapeshellcmd sanitize_text_field parse_url".split()
 )
+_ENCODING = {
+    **dict.fromkeys(("urlencode", "rawurlencode"), URL_ENCODED),
+    **dict.fromkeys(
+        ("htmlspecialchars", "htmlentities", "esc_html", "esc_attr"), HTML_ENCODED),
+}
+_DECODING = {
+    **dict.fromkeys(("urldecode", "rawurldecode"), URL_ENCODED),
+    **dict.fromkeys(("html_entity_decode", "htmlspecialchars_decode"), HTML_ENCODED),
+}
 _KEEPS_START = frozenset("trim ltrim rtrim sprintf vsprintf strval array".split())
 # Functions that make a value safe for some uses.
 _ESCAPING = {
@@ -95,7 +107,7 @@ _ESCAPING = {
     "sanitize_file_name": PATH,
     **dict.fromkeys(
         ("mysqli_real_escape_string", "mysql_real_escape_string", "pg_escape_string",
-         "pg_escape_literal", "pg_escape_identifier", "sqlite_escape_string",
+         "pg_escape_literal", "sqlite_escape_string",
          "esc_sql", "real_escape_string", "escape_string", "escapestring", "quote"),
         SQL),
 }
@@ -188,7 +200,7 @@ class _Operand:
     """One value in an expression, such as $a['b']->c or f($x)."""
 
     __slots__ = ("flags", "keep", "variable", "names", "word", "start", "literal",
-                 "before", "receiver", "is_member")
+                 "before", "receiver", "is_member", "opens_quote")
 
     def __init__(self, start: int, flags: int = 0, before: str = "") -> None:
         self.start = start
@@ -201,13 +213,14 @@ class _Operand:
         self.before = before  # the token in front of it
         self.receiver = ""  # what comes before -> or ::
         self.is_member = False
+        self.opens_quote = False  # a text that ends with '
 
 
 class _Level:
     """One expression that is being read."""
 
     __slots__ = ("flags", "started", "pending", "keep", "targets", "statement",
-                 "statement_start", "key")
+                 "statement_start", "key", "in_quote")
 
     def __init__(self) -> None:
         self.reset()
@@ -215,6 +228,7 @@ class _Level:
     def reset(self) -> None:
         self.flags = 0
         self.started = False
+        self.in_quote = False  # the text before the next value ends with '
         self.pending: _Operand | None = None
         self.keep = EVERYTHING  # what survives of the next value
         self.targets: list[tuple[_Operand, str, int]] = []
@@ -355,7 +369,9 @@ class _Reader:
             return
         if lowered == "false":
             self._disabled(start)
-        if lowered.startswith("filter_"):
+        if lowered.startswith(("filter_validate_", "filter_sanitize_")) or lowered in (
+            "filter_default", "filter_unsafe_raw", "filter_callback"
+        ):  # and not a flag, such as FILTER_FLAG_ALLOW_FRACTION
             frame.filter = lowered
         if lowered == "curlopt_url":
             frame.is_curl_address = True
@@ -402,6 +418,7 @@ class _Reader:
             elif _PATH_START.match(rest):
                 flags |= FIXED_PATH
         operand = self._new(start, flags)
+        operand.opens_quote = value.endswith("'")
         if kind == STRING:
             operand.literal = value
             if value == "0":
@@ -416,6 +433,9 @@ class _Reader:
         flags = operand.flags
         if (operand.variable or operand.is_member) and _PASSWORD_NAME.search(operand.word):
             flags |= PASSWORD
+        if flags & IDENTIFIER and frame.in_quote:
+            flags |= SQL
+        frame.in_quote = operand.opens_quote
         flags &= operand.keep
         if frame.started:
             flags &= ~(FIXED | LOCATION)
@@ -849,8 +869,14 @@ class _Reader:
         """Work out which dangers are left in the result of a function."""
         if name in ("sprintf", "vsprintf"):
             everything = self._formatted(frame)
+        if name in _DECODING and everything & _DECODING[name]:
+            everything = (everything | DANGERS) & ~_DECODING[name]
+        if name == "pg_escape_identifier":
+            return everything & ~SQL | (IDENTIFIER if everything & SQL else 0)
         if name in _ESCAPING:
             flags = everything & ~_ESCAPING[name]
+            if everything & DANGERS:
+                flags |= _ENCODING.get(name, 0)
             return flags if flags & DANGERS else flags & ~SURE
         if name == "filter_var":
             return _filtered(first, frame.filter)
@@ -889,8 +915,11 @@ def _filtered(flags: int, name: str) -> int:
     """What is left after filter_var or filter_input with this filter."""
     if name in ("", "filter_default", "filter_unsafe_raw"):
         return flags
-    if name in ("filter_validate_url", "filter_validate_email", "filter_callback"):
+    if name in ("filter_validate_url", "filter_validate_email", "filter_callback",
+                "filter_validate_domain", "filter_validate_regexp"):
         return flags & ~SURE
+    if name == "filter_validate_ip":  # it can still be an internal address
+        return flags & URL
     if name.startswith("filter_sanitize_") and "number" not in name:
         return flags & ~(HTML | SURE)
     return 0
