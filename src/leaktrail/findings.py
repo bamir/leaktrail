@@ -64,6 +64,36 @@ class CodeFinding:
     fix: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Vulnerability:
+    """A published weakness of a dependency. The text comes from OSV."""
+
+    id: str
+    aliases: tuple[str, ...]  # its names in other databases
+    summary: str
+    severity: str
+    fixed: str | None  # the first version without it
+    last_affected: str | None  # known only when the fixed version is not
+    url: str
+
+
+@dataclass(frozen=True)
+class DependencyFinding:
+    """One version of a dependency that has published weaknesses."""
+
+    ecosystem: str
+    name: str
+    version: str
+    severity: str  # that of the most serious weakness
+    development: bool  # True when it is only used for development
+    paths: tuple[str, ...]  # the files at HEAD that name it
+    fixed_version: str | None  # no listed weakness is known to affect it
+    # Set instead when only a version beyond this one can be safe.
+    newer_than: str | None
+    vulnerabilities: tuple[Vulnerability, ...]
+    fix: tuple[str, ...]
+
+
 def mask(secret: str, rule: Rule) -> str:
     """Hide a secret.
 

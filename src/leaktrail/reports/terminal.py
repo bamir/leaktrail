@@ -6,6 +6,7 @@ from leaktrail.reports.wording import escape as escape
 from leaktrail.scanner import ScanResult
 
 _MAX_PLACES = 5
+_MAX_WEAKNESSES = 5
 _STATUS = {
     True: "STILL IN THE CODE",
     False: "history only",
@@ -33,13 +34,40 @@ def render(result: ScanResult) -> str:
             f"  rule: {finding.rule_id}, confidence: {finding.confidence}",
             "",
         ]
+    for finding in result.dependency_findings:
+        use = ", only used for development" if finding.development else ""
+        paths = [wording.escape(path) for path in finding.paths]
+        lines += [
+            f"{finding.severity.upper()}  Dependency with known weaknesses  "
+            f"{wording.escape(finding.name)} {wording.escape(finding.version)}",
+            f"  {wording.ecosystem(finding)}{use}, named in {', '.join(paths[:_MAX_PLACES])}"
+            + (f" and {len(paths) - _MAX_PLACES} more" if len(paths) > _MAX_PLACES else ""),
+        ]
+        for weakness in finding.vulnerabilities[:_MAX_WEAKNESSES]:
+            lines.append(
+                f"  {weakness.severity} {weakness.id}: {wording.escape(weakness.summary)} "
+                f"({wording.remedy(weakness)})"
+            )
+        if len(finding.vulnerabilities) > _MAX_WEAKNESSES:
+            lines.append(
+                f"  and {len(finding.vulnerabilities) - _MAX_WEAKNESSES} more weaknesses"
+            )
+        if finding.fixed_version:
+            lines.append(
+                f"  update to {wording.escape(finding.fixed_version)} or later"
+            )
+        elif finding.newer_than:
+            lines.append(
+                f"  update to a version newer than {wording.escape(finding.newer_than)}"
+            )
+        lines.append("")
     lines += wording.summary(result)
     lines += [f"WARNING: {warning}" for warning in wording.warnings(result)]
     if result.findings:
         lines += [
             "Revoke or replace every real secret, even if it was deleted from the code."
         ]
-    if result.findings or result.code_findings:
+    if result.findings or result.code_findings or result.dependency_findings:
         lines += [
             "For steps to fix each one, add: --format html --output leaktrail-report.html",
         ]

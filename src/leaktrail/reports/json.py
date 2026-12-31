@@ -19,9 +19,15 @@ def render(result: ScanResult) -> str:
             "context_complete": result.context_complete,
             "code_files": result.code_files,
             "code_complete": result.code_complete,
+            "dependencies": result.dependencies,
+            "dependencies_unpinned": result.dependencies_unpinned,
+            "dependencies_complete": result.dependencies_complete,
         },
         "findings": [asdict(finding) for finding in result.findings],
         "code_findings": [asdict(finding) for finding in result.code_findings],
+        "dependency_findings": [
+            asdict(finding) for finding in result.dependency_findings
+        ],
     }
     # Escaping everything outside ASCII also stops text from the repository
     # from controlling the terminal. JSON leaves this one character alone.

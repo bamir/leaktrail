@@ -45,10 +45,11 @@ Only current code is scanned here. History is used to show who last changed the 
 
 ## 5. Dependency check
 
-- [ ] Read dependency files
-- [ ] Compare versions with the [OSV](https://osv.dev) database
+- [x] Read dependency files
+- [x] Compare versions with the [OSV](https://osv.dev) database
+- [x] WordPress itself, its plugins and its themes
 
-This step needs internet access and sends package names and versions to OSV, so it will be optional.
+This step needs internet access and sends package names and versions to OSV, so it is off unless `--check-dependencies` is used.
 
 ## 6. Prevention
 
