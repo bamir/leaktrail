@@ -43,3 +43,15 @@ Neither scanner can tell a test password from a real one, so this is the main th
 - An encrypted private key was dropped because its random text happened to contain `xxxx`.
 - Internal addresses such as `/v1/accounts:delete` were reported as passwords.
 - `user:pass` and `scott:tiger`, the usual documentation examples, were reported as passwords in addresses.
+
+## Milestone 4, December 2026
+
+The PHP checks were run on the source of WordPress 6.8.3: 1,255 PHP files, 19 million characters. No other scanner was used here, so this shows how noisy the checks are, not what they miss.
+
+They reported 33 lines, 20 with high and 13 with low confidence. Not all were reviewed. Some of those that were:
+
+- `wp-includes/Requests/src/Transport/Curl.php` really turns certificate checks off, when its caller asks for that.
+- `wp-includes/class-phpass.php` really uses MD5 for passwords, as part of an old format with many rounds.
+- `wp-includes/functions.php` prints the name of a JSONP function from the address. Other code checks it first, which LeakTrail cannot see.
+
+One mistake was fixed because of this test: a value that was turned into a number inside a `foreach` loop was still treated as user input.

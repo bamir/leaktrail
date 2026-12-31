@@ -4,19 +4,27 @@ import functools
 import hmac
 import os
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from leaktrail import context
-from leaktrail.detectors import Detector
+from leaktrail.detectors import Detector, php
+from leaktrail.detectors.php.lexer import TooDeep
 from leaktrail.detectors.rules import SEVERITIES, Rule
-from leaktrail.findings import Finding, mask
-from leaktrail.history import DEFAULT_MAX_BYTES, Item, ReadStats, Repository
+from leaktrail.findings import CodeFinding, Finding, mask
+from leaktrail.history import (
+    DEFAULT_MAX_BYTES, HistoryError, Item, ReadStats, Repository,
+)
 
 
 @dataclass
 class ScanResult:
     findings: list[Finding] = field(default_factory=list)
+    code_findings: list[CodeFinding] = field(default_factory=list)
     stats: ReadStats = field(default_factory=ReadStats)
+    code_files: int = 0  # current files that were checked for risky code
+    # False when some current files could not be checked for risky code.
+    code_complete: bool = True
     is_shallow: bool = False
     # False when git could not tell who added the secrets or what HEAD contains.
     context_complete: bool = True
@@ -44,18 +52,87 @@ def scan(
     # on every run, so a weak password cannot be guessed from the hash.
     key = secrets.token_bytes(32)
     found: dict[bytes, _Secret] = {}
+    current = _current_code(repository, result)
+    problems: dict[str, list[php.Problem]] = {}
     for item in repository.read(result.stats, max_bytes):
         _scan_item(detector, item, key, found)
+        if item.kind == "file" and item.object_id in current:
+            try:
+                problems[item.object_id] = php.find(item.text)
+            except TooDeep:
+                pass  # counted below
+    if len(problems) < len(current):  # too large, binary, missing or too deep
+        result.code_complete = False
+    result.code_files = sum(len(current[object_id]) for object_id in problems)
 
+    redact = functools.lru_cache(maxsize=10_000)(detector.redact)
     known = context.load(
         repository,
         [place for secret in found.values() for place in secret.places],
-        functools.lru_cache(maxsize=10_000)(detector.redact),
+        redact,
     )
     result.context_complete = known.complete
     result.findings = [_finding(secret, known) for secret in found.values()]
     result.findings.sort(key=_order)
+    result.code_findings = _code_findings(repository, result, current, problems, redact)
     return result
+
+
+def _current_code(repository: Repository, result: ScanResult) -> dict[str, list[bytes]]:
+    """The paths of each PHP file version at HEAD."""
+    current: dict[str, list[bytes]] = {}
+    try:
+        for object_id, path in repository.current_files():
+            if php.is_php(path.decode("utf-8", "replace")):
+                current.setdefault(object_id, []).append(path)
+    except HistoryError:
+        result.code_complete = False
+    return current
+
+
+def _code_findings(
+    repository: Repository,
+    result: ScanResult,
+    current: dict[str, list[bytes]],
+    problems: dict[str, list[php.Problem]],
+    redact: Callable[[str], str],
+) -> list[CodeFinding]:
+    lines = {
+        path: {problem.line for problem in found}
+        for object_id, found in problems.items() if found
+        for path in current[object_id]
+    }
+    if not lines:
+        return []
+    origins, is_complete = context.last_changes(repository, lines, redact)
+    result.context_complete &= is_complete
+    findings = [
+        CodeFinding(
+            rule_id=problem.rule.id,
+            name=problem.rule.name,
+            severity=problem.rule.severity,
+            confidence=problem.confidence,
+            path=redact(path.decode("utf-8", "replace")),
+            line=problem.line,
+            object_id=object_id,
+            last_changed=origins.get((path, problem.line)),
+            description=problem.rule.description,
+            fix=problem.rule.fix,
+        )
+        for object_id, found in problems.items()
+        for path in current[object_id]
+        for problem in found
+    ]
+    findings.sort(
+        key=lambda finding: (
+            SEVERITIES.index(finding.severity),
+            finding.confidence == "low",
+            finding.path,
+            finding.line,
+            finding.rule_id,
+        )
+    )
+    return findings
 
 
 def _scan_item(

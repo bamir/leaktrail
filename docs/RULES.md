@@ -45,6 +45,28 @@ fix = [
 - Make sure the fix steps end with the old secret no longer working.
 - Leave out taking the secret from the code and cleaning the history. The HTML report adds those steps to every finding.
 
+## Risky PHP code
+
+The checks for risky code are not regular expressions, because they follow values through the code. The [architecture](ARCHITECTURE.md#risky-code) explains how. What reports say about each one is in [`src/leaktrail/rules/php.toml`](../src/leaktrail/rules/php.toml), with `id`, `name`, `severity`, `description` and `fix`. Confidence is decided for each finding.
+
+| Rule | Finds |
+|---|---|
+| `php-sql-injection` | User input in a database query |
+| `php-code-injection` | User input passed to `eval` and similar, or used as a function name |
+| `php-command-injection` | User input in a system command |
+| `php-file-inclusion` | User input in `include` or `require` |
+| `php-unsafe-unserialize` | User input passed to `unserialize` |
+| `php-path-traversal` | User input in a file path |
+| `php-ssrf` | A web request to an address from user input |
+| `php-xss` | User input printed without escaping |
+| `php-tls-check-disabled` | Certificate checks turned off |
+| `php-weak-password-hash` | MD5, SHA and similar used for a password |
+| `php-open-redirect` | A redirect to an address from user input |
+| `php-weak-random` | A token or password made with `rand`, `uniqid` and similar |
+| `php-eval` | `eval` of text that is not fixed, without visible user input |
+
+Examples that should and should not match are in `tests/test_php.py`. Add both when you change a check.
+
 ## Testing a rule
 
 Each rule needs at least one value that should match and one similar value that should not. Add the matching value to `known_secrets()` in `tests/fakes.py`, and the tests will use it for both checks, for the sample repository and for the masking test.

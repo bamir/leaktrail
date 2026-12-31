@@ -1,6 +1,6 @@
 # Architecture
 
-All five steps are built, except that severity does not yet depend on where a secret was found. See step 4.
+All five steps are built, except that severity does not yet depend on where a secret was found. See step 4. Risky PHP code is found by a separate step, described under [Risky code](#risky-code).
 
 ## Overview
 
@@ -89,6 +89,31 @@ The HTML report has two more protections:
 
 `--output` writes to a temporary file first and then moves it into place, so a failed save leaves no partial report. It refuses to write to a symbolic link, or through a linked folder inside the scanned repository, because a hostile repository could point one at any of the user's files.
 
+## Risky code
+
+This step reads only the PHP files at `HEAD`. Their contents come from the same single pass over the history, so no file is read twice.
+
+1. `detectors/php/lexer.py` splits the code into tokens. Comments, HTML and the inside of strings are therefore never mistaken for code. The HTML is kept as text, because it decides whether an escaped value is safe.
+2. `detectors/php/checks.py` goes through the tokens once and follows user input, such as `$_GET`, through variables and strings. It reports a problem when the input reaches something dangerous, such as a database query. Functions that make a value safe, such as `htmlspecialchars` for pages, are taken into account.
+   - The place where the value is used counts too. A value from `real_escape_string` still needs quotes around it in the query, and `htmlspecialchars` does not stop a `javascript:` address at the start of a link.
+   - A function sees only its own variables, those named by `global`, and those a closure lists after `use`.
+3. `git blame` finds the commit that last changed the line. Changes to spaces are ignored. This is often the commit that introduced the problem, but not always, so reports say "last changed".
+
+**Confidence** is low when something seems to have checked the value first, such as `in_array` or `preg_match`, and for checks that are often false alarms.
+
+**Known limits**
+
+- A value is followed only inside one function. Input that reaches a query through a parameter, a class or another file is missed.
+- The result of a function that LeakTrail does not know is treated as safe.
+- The code is read from top to bottom, so loops and branches are only approximated.
+- Data from the database is not treated as user input, so stored attacks are missed.
+- Code after the short opening tag `<?` is not read. `<?php` and `<?=` are.
+- `json_encode` output is reported with low confidence unless the same file sends a JSON header first, the output is inside a `<script>` tag, or `JSON_HEX_TAG` is used. A header sent from another file is not seen. Inside a `<script>` tag, the option `JSON_UNESCAPED_SLASHES` makes the output unsafe, and this is missed.
+- A `global` variable is followed only if it was set earlier in the same file, outside any function.
+- Files nested more than 200 levels deep, which real code never is, are not checked. The report warns about it.
+
+Reports do not show the line of code itself, because it could contain a secret.
+
 ## Handling secrets safely
 
 - Raw values stay in memory only while scanning. They are never logged, cached or written to a report.
@@ -102,13 +127,14 @@ A repository can be hostile. LeakTrail must:
 
 - never run code, hooks or build steps from the repository it scans
 - call git with argument lists, never through a shell
-- only use git commands that never start external diff, text conversion or filter programs
+- only use git commands that never start external diff, text conversion or filter programs, and switch these off where git has them on, as in `git blame`
+- ignore the repository's `blame.ignoreRevsFile` setting, which can hide who changed a line
 - never let git contact a remote, because the repository's own settings can choose the program used for that
 - never start a `git` program found inside the repository
 - switch off `core.fsmonitor`, a setting that names a program for git to run
 - ignore replacement objects and grafts, which can hide the real history
 - escape control characters in file names before printing them
-- keep rules simple enough that a crafted file cannot make matching hang
+- keep rules simple enough that a crafted file cannot make matching hang, and read PHP code in one pass with limited nesting
 
 ## Layout
 
@@ -118,8 +144,9 @@ src/leaktrail/
   history.py      git history reader
   scanner.py      runs the detectors over the history
   detectors/      rule matching and randomness scoring
+    php/          checks for risky PHP code
   rules/          rule files
-  context.py      commit, author and current status
+  context.py      commit, author and current status, and who last changed a line
   findings.py     finding model and masking
   reports/        terminal, JSON and HTML output
 tests/

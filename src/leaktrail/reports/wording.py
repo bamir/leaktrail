@@ -18,18 +18,18 @@ def escape(text: str) -> str:
     )
 
 
-def origin(first: Origin | None) -> str:
+def origin(first: Origin | None, action: str = "added") -> str:
     if first is None:
-        return "added by: unknown"
+        return f"{action} by: unknown"
     date = (first.date or "an unknown date")[:16].replace("T", " ")
     if not first.exact:
         return (
-            f"added in or before commit {first.commit[:10]} ({date}), "
+            f"{action} in or before commit {first.commit[:10]} ({date}), "
             "older history is missing"
         )
     source = f"commit {first.commit[:10]}" if first.commit else "a tag message"
     author = f"{escape(first.author)} <{escape(first.email)}>"
-    return f"added by {author} on {date} in {source}"
+    return f"{action} by {author} on {date} in {source}"
 
 
 def group(locations: tuple[Location, ...]) -> list[list[Location]]:
@@ -61,6 +61,8 @@ def summary(result: ScanResult) -> list[str]:
         f"Scanned {stats.files} file versions and {stats.messages} messages.",
         f"Found {len(result.findings)} possible secrets, "
         f"{sum(f.still_present is True for f in result.findings)} still in the code.",
+        f"Checked {result.code_files} current PHP files, and found "
+        f"{len(result.code_findings)} places with risky code.",
     ]
     if stats.skipped_binary or stats.skipped_large:
         lines.append(
@@ -87,5 +89,9 @@ def warnings(result: ScanResult) -> list[str]:
         lines.append(
             "git could not read part of the history, so some findings do "
             "not show who added them or whether they are still in the code."
+        )
+    if not result.code_complete:
+        lines.append(
+            "some current PHP files could not be checked for risky code."
         )
     return lines

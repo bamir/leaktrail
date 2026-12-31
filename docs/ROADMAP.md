@@ -36,10 +36,10 @@ Each milestone should be useful by itself. There are no fixed dates.
 
 ## 4. Code vulnerability patterns
 
-- [ ] Choose the first language
-- [ ] About 10 patterns, such as SQL built from user input, `eval`, disabled certificate checks and weak hashing
+- [x] Choose the first language: PHP
+- [x] About 10 patterns, such as SQL built from user input, `eval`, disabled certificate checks and weak hashing
 
-Only current code is scanned here. History is used to show when a problem was introduced.
+Only current code is scanned here. History is used to show who last changed the line, and when.
 
 ## 5. Dependency check
 

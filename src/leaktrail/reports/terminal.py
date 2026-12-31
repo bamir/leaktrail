@@ -24,11 +24,23 @@ def render(result: ScanResult) -> str:
             f"  rule: {finding.rule_id}, confidence: {finding.confidence}",
             "",
         ]
+    for finding in result.code_findings:
+        lines += [
+            f"{finding.severity.upper()}  {finding.name}",
+            f"  {wording.escape(finding.path)}:{finding.line}",
+            f"  {finding.description}",
+            f"  {wording.origin(finding.last_changed, 'line last changed')}",
+            f"  rule: {finding.rule_id}, confidence: {finding.confidence}",
+            "",
+        ]
     lines += wording.summary(result)
     lines += [f"WARNING: {warning}" for warning in wording.warnings(result)]
     if result.findings:
         lines += [
-            "Revoke or replace every real secret, even if it was deleted from the code.",
+            "Revoke or replace every real secret, even if it was deleted from the code."
+        ]
+    if result.findings or result.code_findings:
+        lines += [
             "For steps to fix each one, add: --format html --output leaktrail-report.html",
         ]
     return "\n".join(lines)

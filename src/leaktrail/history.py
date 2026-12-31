@@ -5,6 +5,7 @@ objects. Nothing here checks out files, runs hooks or contacts a remote.
 """
 
 import os
+import re
 import subprocess
 import tempfile
 from collections.abc import Collection, Iterator
@@ -16,6 +17,7 @@ DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 _BINARY_CHECK_BYTES = 8000
 _MAX_ERROR_BYTES = 2000
 _CHUNK_BYTES = 64 * 1024
+_BLAMED_LINE = re.compile(rb"([0-9a-f]{40}|[0-9a-f]{64}) \d+ (\d+)(?: \d+)?\r?$")
 
 # Variables that would point git at a different repository than the one asked
 # for. They are set, for example, when LeakTrail is started from a git hook.
@@ -178,6 +180,63 @@ class Repository:
         finally:
             _stop(listing)
         return paths
+
+    def current_files(self) -> Iterator[tuple[str, bytes]]:
+        """Yield (file version, path) for each ordinary file at HEAD."""
+        try:
+            self._run("rev-parse", "--verify", "--quiet", "HEAD")
+        except HistoryError:
+            # See current_paths.
+            self._run("symbolic-ref", "--quiet", "HEAD")
+            return
+        listing = self._start(
+            "ls-tree", "-r", "-z", "--full-tree", "HEAD", stderr=subprocess.DEVNULL
+        )
+        try:
+            for entry in _split(listing.stdout):
+                details, _, path = entry.partition(b"\t")
+                mode, _, object_id = details.split(b" ")
+                # Leave out symbolic links and submodules.
+                if mode.startswith(b"100"):
+                    yield object_id.decode(), path
+            if listing.wait() != 0:
+                raise HistoryError("git could not list the current files")
+        finally:
+            _stop(listing)
+
+    def last_changes(self, path: bytes, lines: Collection[int]) -> dict[int, str]:
+        """Return the commit that last changed each of these lines at HEAD."""
+        # Git reads this path from the folder that it was started in.
+        top = self._run("rev-parse", "--show-cdup").rstrip(b"\r\n")
+        # Windows limits the length of a command, so ask for the whole file
+        # when there are many lines.
+        try:
+            name = os.fsdecode(top + path)
+        except UnicodeDecodeError:
+            raise HistoryError("a file name is not valid on this system") from None
+        ranges = [f"-L{line},{line}" for line in lines] if len(lines) <= 50 else []
+        blame = self._start(
+            # The repository could name a file with commits to leave out.
+            "-c", "blame.ignoreRevsFile=",
+            "blame", "--porcelain", "-w", "--no-textconv", "--no-progress",
+            *ranges, "HEAD", "--", name,
+            stderr=subprocess.DEVNULL,
+        )
+        commits: dict[int, str] = {}
+        try:
+            for entry in blame.stdout:
+                # Each line of the file follows its details, after a tab.
+                if found := _BLAMED_LINE.match(entry):
+                    line = int(found.group(2))
+                    if line in lines:
+                        commits[line] = found.group(1).decode()
+            if blame.wait() != 0:
+                raise HistoryError("git could not tell who changed a file")
+            if len(commits) < len(lines):
+                raise HistoryError("git did not say who changed some lines")
+        finally:
+            _stop(blame)
+        return commits
 
     def headers(self, object_ids: Collection[str]) -> dict[str, bytes]:
         """Return the header (author, date, ...) of each commit or tag."""

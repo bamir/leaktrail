@@ -9,7 +9,7 @@ from importlib import resources
 
 from leaktrail import __version__
 from leaktrail.detectors.rules import SEVERITIES
-from leaktrail.findings import Finding
+from leaktrail.findings import CodeFinding, Finding
 from leaktrail.reports import wording
 from leaktrail.scanner import ScanResult
 
@@ -49,7 +49,7 @@ Think before sharing this file.</p>
 </header>
 <main>
 {_overview(result)}
-{_body(result.findings)}
+{_body(result.findings, result.code_findings)}
 </main>
 <script>{script}</script>
 </body>
@@ -83,28 +83,43 @@ def _overview(result: ScanResult) -> str:
     return "\n".join(parts)
 
 
-def _body(findings: list[Finding]) -> str:
-    if not findings:
-        return (
+def _body(findings: list[Finding], code: list[CodeFinding]) -> str:
+    parts = []
+    if findings:
+        parts.append(_START)
+    else:
+        parts.append(
             "<p><strong>No secrets were found.</strong> LeakTrail can miss some, "
             "so this does not prove that there are none.</p>"
         )
-    cards = "\n".join(
-        _card(number, finding) for number, finding in enumerate(findings, 1)
-    )
-    return f"""{_START}
-{_filters(findings)}
-<section aria-label="Findings">
-{cards}
-</section>
-{_CLEAN_HISTORY}"""
+    if findings or code:
+        parts.append(_filters(findings, code))
+    if findings:
+        cards = "\n".join(
+            _card(number, finding) for number, finding in enumerate(findings, 1)
+        )
+        parts.append(f'<section aria-label="Secrets">\n{cards}\n</section>')
+    if code:
+        cards = "\n".join(
+            _code_card(number, finding) for number, finding in enumerate(code, 1)
+        )
+        parts.append(
+            f'{_CODE_START}\n<section aria-label="Risky code">\n{cards}\n</section>'
+        )
+    if findings:
+        parts.append(_CLEAN_HISTORY)
+    return "\n".join(parts)
 
 
-def _filters(findings: list[Finding]) -> str:
-    severities = Counter(finding.severity for finding in findings)
-    statuses = Counter(finding.still_present for finding in findings)
-    confidences = Counter(finding.confidence for finding in findings)
+def _filters(findings: list[Finding], code: list[CodeFinding]) -> str:
+    severities = Counter(finding.severity for finding in [*findings, *code])
+    # Only the current code is checked for weaknesses.
+    statuses = Counter([finding.still_present for finding in findings] + [True] * len(code))
+    confidences = Counter(finding.confidence for finding in [*findings, *code])
     choices = [
+        ("kind", "Type", [
+            ("secret", "Secrets", len(findings)), ("code", "Risky code", len(code))
+        ]),
         ("severity", "Severity", [
             (name, name.capitalize(), severities[name]) for name in SEVERITIES
         ]),
@@ -139,7 +154,7 @@ def _card(number: int, finding: Finding) -> str:
     status, label = _STATUS[finding.still_present]
     severity = _text(finding.severity)
     origin = wording.origin(finding.introduced)
-    return f"""<article id="finding-{number}" data-severity="{severity}" \
+    return f"""<article id="finding-{number}" data-kind="secret" data-severity="{severity}" \
 data-status="{status}" data-confidence="{_text(finding.confidence)}">
 <h2><span class="badge {severity}">{severity.capitalize()}</span> \
 <span data-search>{_text(finding.name)}</span></h2>
@@ -149,6 +164,28 @@ data-status="{status}" data-confidence="{_text(finding.confidence)}">
 {_places(finding)}
 <h3>How to fix it</h3>
 {_fix(finding)}
+<p class="quiet">Rule: {_text(finding.rule_id)}. Confidence: {_text(finding.confidence)}.</p>
+</article>"""
+
+
+def _code_card(number: int, finding: CodeFinding) -> str:
+    severity = _text(finding.severity)
+    origin = wording.origin(finding.last_changed, "line last changed")
+    steps = "".join(f"<li>{_text(step)}</li>" for step in finding.fix)
+    doubt = (
+        "<p>This one may be a false alarm. Check whether a visitor can really "
+        "influence this line.</p>"
+        if finding.confidence == "low" else ""
+    )
+    return f"""<article id="code-{number}" data-kind="code" data-severity="{severity}" \
+data-status="current" data-confidence="{_text(finding.confidence)}">
+<h2><span class="badge {severity}">{severity.capitalize()}</span> \
+<span data-search>{_text(finding.name)}</span></h2>
+<p data-search><code>{_text(finding.path)}:{finding.line}</code></p>
+<p>{_text(finding.description)}</p>
+<p data-search>{_text(origin[0].upper() + origin[1:])}.</p>
+<h3>How to fix it</h3>
+{doubt}<ol>{steps}</ol>
 <p class="quiet">Rule: {_text(finding.rule_id)}. Confidence: {_text(finding.confidence)}.</p>
 </article>"""
 
@@ -212,6 +249,14 @@ def _fix(finding: Finding) -> str:
     )
     return "\n".join(parts)
 
+
+_CODE_START = """<section class="start" id="risky-code">
+<h2>Risky code</h2>
+<p>These lines are in the PHP files of the last commit. Open each file at the line
+shown, check whether the description fits, and follow the steps.</p>
+<p>LeakTrail follows a value only inside one function, so it misses some weaknesses.
+It can also report code that is safe for a reason it does not see.</p>
+</section>"""
 
 _START = """<section class="start">
 <h2>Start here</h2>
