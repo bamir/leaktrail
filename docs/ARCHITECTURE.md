@@ -44,6 +44,8 @@ Git stores identical file content only once, as an object called a blob. LeakTra
 
 **Known formats.** Many providers use a recognizable key format. These rules are precise and carry high confidence.
 
+**Speed.** After the first 8 million characters, `workers.py` divides the texts over up to 8 processes. Each one sends back only masked values and keyed hashes, so raw secrets stay in the process that found them. The patterns for generic secrets are only tried where a name such as `password` was found, because trying them at every character is slow.
+
 **Generic secrets.** Passwords have no fixed format. LeakTrail looks for assignments to names such as `password` or `secret`, then measures how random the value is. These findings carry lower confidence.
 
 - A password needs a digit or a symbol. One made only of letters looks like an ordinary word or variable name, so it is missed.
@@ -245,6 +247,7 @@ src/leaktrail/
   baseline.py     known findings to leave out
   history.py      git history reader
   scanner.py      runs the detectors over the history
+  workers.py      checks texts, on several processors if there are many
   detectors/      rule matching and randomness scoring
     php/          checks for risky PHP code
     code/         checks for risky code in the other languages

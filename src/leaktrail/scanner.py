@@ -1,7 +1,6 @@
 """Run the detectors over a repository's history."""
 
 import functools
-import hmac
 import os
 import secrets
 from collections.abc import Callable
@@ -9,17 +8,16 @@ from dataclasses import dataclass, field
 
 from leaktrail import context
 from leaktrail.dependencies import files, osv
-from leaktrail.detectors import Detector
+from leaktrail.detectors import Detector, generic
 from leaktrail.detectors.code import language_of
-from leaktrail.detectors.code.language import Problem, TooDeep
+from leaktrail.detectors.code.language import Problem
 from leaktrail.detectors.places import is_test_or_docs
 from leaktrail.detectors.rules import SEVERITIES, Rule
-from leaktrail.findings import (
-    CodeFinding, DependencyFinding, Finding, Vulnerability, mask,
-)
+from leaktrail.findings import CodeFinding, DependencyFinding, Finding, Vulnerability
 from leaktrail.history import (
     DEFAULT_MAX_BYTES, HistoryError, Item, ReadStats, Repository,
 )
+from leaktrail.workers import Checked, check_all
 
 
 @dataclass
@@ -58,11 +56,16 @@ def scan(
     max_bytes: int = DEFAULT_MAX_BYTES,
     detector: Detector | None = None,
     check_dependencies: bool = False,
+    processes: int = 1,
 ) -> ScanResult:
     """Scan everything reachable from any branch or tag.
 
     Checking dependencies sends their names and versions to osv.dev. Nothing
     else uses the network.
+
+    With more than one process, a large repository is checked on several
+    processors at once. The calling program must then be safe to import, as
+    described for the multiprocessing module of Python.
     """
     detector = detector or Detector()
     repository = Repository(path)
@@ -75,13 +78,15 @@ def scan(
     dependencies = files.Dependencies()
     manifest_paths = {path for paths in manifests.values() for path in paths}
     problems: dict[str, list[tuple[bytes, Problem]]] = {}
-    for item in repository.read(result.stats, max_bytes):
-        _scan_item(detector, item, key, found)
-        if item.kind == "file" and item.object_id in current:
-            try:
-                problems[item.object_id] = _problems(item.text, current[item.object_id])
-            except TooDeep:
-                pass  # counted below
+    rules = {rule.id: rule for rule in (generic.RULE, *detector.rules)}
+    tasks = (
+        (item, current.get(item.object_id) if item.kind == "file" else None)
+        for item in repository.read(result.stats, max_bytes)
+    )
+    for item, checked in check_all(detector, key, tasks, processes):
+        _add(item, checked, rules, found)
+        if checked.problems is not None:
+            problems[item.object_id] = checked.problems
         if item.kind == "file":
             # Removed when read, so that what is left was too large or missing.
             for path in manifests.pop(item.object_id, ()):
@@ -182,20 +187,6 @@ def _update_steps(
             "Commit the change and scan again.")
 
 
-def _problems(text: str, paths: list[bytes]) -> list[tuple[bytes, Problem]]:
-    """Check one file version. Copies of it can have names of different languages."""
-    found: dict[tuple[str, str], list[Problem]] = {}
-    problems = []
-    for path in paths:
-        name = path.decode("utf-8", "replace")
-        language = language_of(name)
-        key = language.name, name.rpartition(".")[2].lower()
-        if key not in found:
-            found[key] = language.find(text, name)
-        problems += [(path, problem) for problem in found[key]]
-    return problems
-
-
 def _code_findings(
     repository: Repository,
     result: ScanResult,
@@ -244,26 +235,20 @@ def _code_findings(
     return findings
 
 
-def _scan_item(
-    detector: Detector, item: Item, key: bytes, found: dict[bytes, _Secret]
+def _add(
+    item: Item, checked: Checked, rules: dict[str, Rule], found: dict[bytes, _Secret]
 ) -> None:
-    line, position = 1, 0
-    for match in detector.find(item.text, item.path):
-        line += item.text.count("\n", position, match.start)
-        position = match.start
-        value = match.secret.encode("utf-8", "surrogatepass")
-        fingerprint = hmac.digest(key, value, "sha256")
-        secret = found.get(fingerprint)
+    for match in checked.found:
+        rule = rules[match.rule_id]
+        secret = found.get(match.fingerprint)
         if secret is None:
-            secret = found[fingerprint] = _Secret(
-                match.rule, mask(match.secret, match.rule)
-            )
-        elif _rank(match.rule) < _rank(secret.rule):
+            secret = found[match.fingerprint] = _Secret(rule, match.masked)
+        elif _rank(rule) < _rank(secret.rule):
             # The same value can match a specific rule in one place and look
             # like any password in another. Keep the more serious description.
-            secret.rule, secret.masked = match.rule, mask(match.secret, match.rule)
+            secret.rule, secret.masked = rule, match.masked
         secret.places.append(
-            context.Place(item.kind, item.object_id, item.path, line)
+            context.Place(item.kind, item.object_id, item.path, match.line)
         )
 
 
