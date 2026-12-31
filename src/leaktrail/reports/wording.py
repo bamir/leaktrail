@@ -61,7 +61,7 @@ def summary(result: ScanResult) -> list[str]:
         f"Scanned {stats.files} file versions and {stats.messages} messages.",
         f"Found {len(result.findings)} possible secrets, "
         f"{sum(f.still_present is True for f in result.findings)} still in the code.",
-        f"Checked {result.code_files} current PHP files, and found "
+        f"Checked {result.code_files} current code files, and found "
         f"{len(result.code_findings)} places with risky code.",
     ]
     if stats.skipped_binary or stats.skipped_large:
@@ -92,6 +92,6 @@ def warnings(result: ScanResult) -> list[str]:
         )
     if not result.code_complete:
         lines.append(
-            "some current PHP files could not be checked for risky code."
+            "some current code files could not be checked for risky code."
         )
     return lines

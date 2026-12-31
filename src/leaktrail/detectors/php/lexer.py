@@ -8,6 +8,8 @@ import re
 from collections.abc import Iterator
 from typing import NamedTuple
 
+from leaktrail.detectors.code.language import MAX_DEPTH, TooDeep
+
 VARIABLE = "variable"  # $name
 NAME = "name"  # a word: function, class, constant or keyword
 STRING = "string"  # a complete string without variables in it
@@ -15,13 +17,6 @@ TEXT = "text"  # a piece of a string that has variables in it
 NUMBER = "number"
 CAST = "cast"  # (int) and similar, which make any value harmless
 SYMBOL = "symbol"
-
-# PHP code never comes close to this. It limits memory for crafted files.
-MAX_DEPTH = 200
-
-
-class TooDeep(Exception):
-    """The code is nested too deeply to be checked."""
 
 
 class Token(NamedTuple):

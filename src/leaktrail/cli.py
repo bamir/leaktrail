@@ -30,8 +30,9 @@ def build_parser() -> argparse.ArgumentParser:
         "scan",
         help="search the history for secrets, and the current code for weaknesses",
         description="Search every branch and tag of a git repository for secrets. "
-        "Secrets are masked in the output. The PHP files in the last commit are "
-        "also checked for risky code.",
+        "Secrets are masked in the output. The code in the last commit is also "
+        "checked for risky patterns, in PHP, Python, JavaScript, TypeScript, Java, "
+        "C# and Go.",
         epilog="Exit codes: 0 when the scan finished, with or without findings, "
         "and 2 when it could not.",
     )
