@@ -1,0 +1,62 @@
+
+:root {
+  color-scheme: light dark;
+  --page: #f5f6f8; --card: #fff; --text: #1c2330; --quiet: #586174; --line: #d5dae3;
+  --code: #eceff4; --link: #0b57c2; --warning: #fff3d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #12151b; --card: #1b2029; --text: #e6e9ef; --quiet: #a3acbd; --line: #343c4a;
+    --code: #272e3a; --link: #8ab8ff; --warning: #453512;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; padding: 1.5rem 1rem 4rem; max-width: 54rem;
+  background: var(--page); color: var(--text);
+  font: 1rem/1.55 system-ui, sans-serif; overflow-wrap: anywhere;
+}
+h1 { margin: 0; font-size: 1.7rem; }
+h2 { margin: 0 0 .5rem; font-size: 1.2rem; }
+h3 { margin: 1.25rem 0 .25rem; font-size: 1rem; }
+h4 { margin: .75rem 0 0; font-size: 1rem; font-weight: 600; }
+p { margin: .5rem 0; }
+ol, ul { margin: .25rem 0; padding-left: 1.5rem; }
+a { color: var(--link); }
+code, pre { background: var(--code); border-radius: 4px; font: .9em ui-monospace, monospace; }
+code { padding: .1em .35em; }
+pre { padding: .6rem .75rem; white-space: pre-wrap; }
+summary { cursor: pointer; }
+.quiet { color: var(--quiet); font-size: .9rem; }
+.warning { padding: .6rem .75rem; background: var(--warning); border-radius: 6px; }
+article, .start, #filters, #clean-history {
+  margin: 1rem 0; padding: 1rem 1.25rem;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+}
+[hidden] { display: none !important; }
+fieldset { margin: 0 0 .5rem; padding: 0; border: 0; }
+legend { float: left; width: 6.5rem; font-weight: 600; }
+fieldset label { display: inline-block; margin-right: 1rem; }
+.search { font-weight: 600; }
+#search {
+  width: 100%; max-width: 24rem; padding: .4rem .5rem; font: inherit;
+  color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 6px;
+}
+#shown { margin-bottom: 0; }
+.badge {
+  display: inline-block; padding: .05rem .55rem; border-radius: 4px;
+  color: #fff; font-size: .85rem;
+}
+.critical { background: #a3122a; }
+.high { background: #ad4300; }
+.medium { background: #7a5a00; }
+.low { background: #4d5a70; }
+.status { margin-left: .5rem; font-weight: 600; }
+.status.history { color: var(--quiet); }
+@media (max-width: 36rem) {
+  legend { float: none; }
+}
+@media print {
+  #filters { display: none; }
+  article { break-inside: avoid; }
+}

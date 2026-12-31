@@ -1,15 +1,19 @@
 """Command line entry point."""
 
 import argparse
+import os
 import sys
+import tempfile
 from collections.abc import Sequence
+from pathlib import Path
 
 from leaktrail import __version__
-from leaktrail.history import DEFAULT_MAX_BYTES, HistoryError
-from leaktrail.reports import json, terminal
+from leaktrail.history import DEFAULT_MAX_BYTES, HistoryError, top_folder
+from leaktrail.reports import html, json, terminal
 from leaktrail.scanner import scan
 
 _MEGABYTE = 1024 * 1024
+_REPORTS = {"text": terminal, "json": json, "html": html}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,9 +46,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scan_parser.add_argument(
         "--format",
-        choices=("text", "json"),
+        choices=tuple(_REPORTS),
         default="text",
         help="how to show the results (default: %(default)s)",
+    )
+    scan_parser.add_argument(
+        "--output",
+        type=Path,
+        metavar="FILE",
+        help="save the report in this file, replacing it if it exists",
     )
     return parser
 
@@ -60,14 +70,67 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Windows terminals cannot show every character a file name may contain.
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
+    output = arguments.output
+    if output is None and arguments.format == "html" and sys.stdout.isatty():
+        parser.error("add --output FILE to save the HTML report")
+    if output is not None and (problem := _output_problem(output, Path(arguments.path))):
+        parser.error(f"cannot save the report: {terminal.escape(problem)}")
     try:
         result = scan(arguments.path, max(1, int(arguments.max_file_size * _MEGABYTE)))
     except HistoryError as error:
         print(f"leaktrail: {terminal.escape(str(error))}", file=sys.stderr)
         return 2
-    report = json if arguments.format == "json" else terminal
-    print(report.render(result))
+    report = _REPORTS[arguments.format].render(result)
+    if output is None:
+        print(report)
+        return 0
+    try:
+        _save(output, report)
+    except OSError as error:
+        reason = terminal.escape(error.strerror or "unknown error")
+        print(f"leaktrail: cannot save the report: {reason}", file=sys.stderr)
+        return 2
+    print(
+        f"Found {len(result.findings)} possible secrets. "
+        f"Report saved to {terminal.escape(str(output))}"
+    )
     return 0
+
+
+def _output_problem(path: Path, scanned: Path) -> str | None:
+    """Find mistakes before the scan, which can take a while."""
+    if not path.parent.is_dir():
+        return f"no such folder: {path.parent}"
+    # A link in a hostile repository could point at any of the user's files.
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        return f"not an ordinary file: {path}"
+    # The same goes for a linked folder. Links outside the repository are the
+    # user's own, and common: /tmp is one on macOS.
+    repository = top_folder(scanned)
+    for folder in (Path.cwd() / path).parents:
+        if _is_link(folder) and folder.parent.resolve().is_relative_to(repository):
+            return f"the scanned repository contains a linked folder: {folder}"
+    return None
+
+
+def _is_link(folder: Path) -> bool:
+    # Windows has a second kind of link. Python 3.11 cannot recognize it, but
+    # git never creates one either.
+    is_junction = getattr(folder, "is_junction", lambda: False)
+    return folder.is_symlink() or is_junction()
+
+
+def _save(path: Path, report: str) -> None:
+    """Write a complete report or nothing, readable only by the user."""
+    handle, temporary = tempfile.mkstemp(prefix=".leaktrail-", dir=path.parent)
+    try:
+        with open(handle, "w", encoding="utf-8", errors="backslashreplace",
+                  newline="\n") as file:
+            file.write(report.rstrip("\n") + "\n")
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 def _positive_number(text: str) -> float:

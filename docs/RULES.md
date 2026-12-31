@@ -35,7 +35,7 @@ fix = [
 | `severity` | Yes | `critical`, `high`, `medium` or `low` |
 | `confidence` | Yes | `high` for known formats, `low` for generic matches |
 | `min_entropy` | No | Minimum randomness score for the captured value, in bits per character |
-| `fix` | Yes | Steps to make the leak safe, in order |
+| `fix` | Yes | Steps to make the leaked secret useless, in order |
 
 ## Writing a good rule
 
@@ -43,6 +43,7 @@ fix = [
 - Match as narrowly as the format allows.
 - Avoid nested repeats such as `(a+)+`, which can make matching hang.
 - Make sure the fix steps end with the old secret no longer working.
+- Leave out taking the secret from the code and cleaning the history. The HTML report adds those steps to every finding.
 
 ## Testing a rule
 

@@ -59,7 +59,7 @@ class Repository:
         self.path = Path(path)
         if not self.path.is_dir():
             raise HistoryError(f"not a folder: {self.path}")
-        self._git = _find_git(_top_folder(self.path))
+        self._git = _find_git(top_folder(self.path))
         self._environment = _git_environment()
         answer = self._run("rev-parse", "--is-shallow-repository")
         self.is_shallow = answer.strip() == b"true"
@@ -275,7 +275,7 @@ class Repository:
         return result.stdout
 
 
-def _top_folder(path: Path) -> Path:
+def top_folder(path: Path) -> Path:
     """The top of the repository that contains path, found without git."""
     path = path.resolve()
     for folder in (path, *path.parents):

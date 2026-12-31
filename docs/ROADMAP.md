@@ -29,8 +29,8 @@ Each milestone should be useful by itself. There are no fixed dates.
 
 ## 3. HTML report
 
-- [ ] Single-file report with severity and filters
-- [ ] Fix steps for each secret type
+- [x] Single-file report with severity and filters
+- [x] Fix steps for each secret type
 
 **Done when:** someone who has never used the tool can follow the report to fix a leak.
 

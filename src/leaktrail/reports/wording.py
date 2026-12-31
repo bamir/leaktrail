@@ -1,0 +1,91 @@
+"""Wording shared by the reports that people read."""
+
+from leaktrail.findings import Location, Origin
+from leaktrail.scanner import ScanResult
+
+
+def escape(text: str) -> str:
+    """Make invisible and control characters in repository text visible.
+
+    A file name can contain codes that move the cursor, recolor the screen or
+    reverse the text, which could hide a finding.
+    """
+    return "".join(
+        character
+        if character.isprintable()
+        else character.encode("unicode_escape").decode()
+        for character in text
+    )
+
+
+def origin(first: Origin | None) -> str:
+    if first is None:
+        return "added by: unknown"
+    date = (first.date or "an unknown date")[:16].replace("T", " ")
+    if not first.exact:
+        return (
+            f"added in or before commit {first.commit[:10]} ({date}), "
+            "older history is missing"
+        )
+    source = f"commit {first.commit[:10]}" if first.commit else "a tag message"
+    author = f"{escape(first.author)} <{escape(first.email)}>"
+    return f"added by {author} on {date} in {source}"
+
+
+def group(locations: tuple[Location, ...]) -> list[list[Location]]:
+    """One group for each file or message, however many versions a file has."""
+    groups: dict[tuple[str, ...], list[Location]] = {}
+    for location in locations:
+        # Two messages are never versions of the same thing.
+        version = "" if location.kind == "file" else location.object_id
+        groups.setdefault((location.kind, location.path, version), []).append(location)
+    return list(groups.values())
+
+
+def place(versions: list[Location]) -> str:
+    """Describe one group."""
+    # Locations in the current code come first, so this is the one to fix.
+    location = versions[0]
+    short_id = location.object_id[:10]
+    if location.kind == "file":
+        count = len({other.object_id for other in versions})
+        more = f", and {count - 1} other versions" if count > 1 else ""
+        return f"{escape(location.path)}:{location.line} (file version {short_id}{more})"
+    name = f" {escape(location.path)}" if location.path else ""
+    return f"{location.kind}{name}, line {location.line} ({short_id})"
+
+
+def summary(result: ScanResult) -> list[str]:
+    stats = result.stats
+    lines = [
+        f"Scanned {stats.files} file versions and {stats.messages} messages.",
+        f"Found {len(result.findings)} possible secrets, "
+        f"{sum(f.still_present is True for f in result.findings)} still in the code.",
+    ]
+    if stats.skipped_binary or stats.skipped_large:
+        lines.append(
+            f"Skipped {stats.skipped_binary} binary files and "
+            f"{stats.skipped_large} items above the size limit."
+        )
+    return lines
+
+
+def warnings(result: ScanResult) -> list[str]:
+    """Reasons why the results may be incomplete."""
+    lines = []
+    if result.stats.missing:
+        lines.append(
+            f"{result.stats.missing} objects are missing from this copy and were "
+            "not scanned. Make a full clone to scan everything."
+        )
+    if result.is_shallow:
+        lines.append(
+            "this is a shallow clone, so older history was not scanned. "
+            "Run 'git fetch --unshallow' first to scan everything."
+        )
+    if not result.context_complete:
+        lines.append(
+            "git could not read part of the history, so some findings do "
+            "not show who added them or whether they are still in the code."
+        )
+    return lines
