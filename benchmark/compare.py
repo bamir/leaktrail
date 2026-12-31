@@ -1,9 +1,9 @@
 """Compare LeakTrail with other scanners. Prints counts only, never a finding.
 
-    python benchmark/compare.py scan REPOSITORY RESULTS_FOLDER --tool NAME=PROGRAM ...
+    python benchmark/compare.py scan REPOSITORY RESULTS_FOLDER --tool leaktrail= --tool NAME=PROGRAM ...
     python benchmark/compare.py labels CREDDATA_FOLDER RESULTS_FOLDER
 
-"scan" runs LeakTrail and the named scanners (gitleaks, betterleaks) with their
+"scan" runs the named scanners (leaktrail, gitleaks, betterleaks) with their
 default settings, and saves where each one found something. The secrets are left
 out of those files. "labels" compares saved results with the labels of CredData.
 """
@@ -61,7 +61,7 @@ TOOLS = {"leaktrail": leaktrail, "gitleaks": gitleaks, "betterleaks": betterleak
 
 def scan(repository: Path, results: Path, programs: dict[str, str]) -> None:
     results.mkdir(parents=True, exist_ok=True)
-    for name, program in {"leaktrail": "", **programs}.items():
+    for name, program in programs.items():
         with tempfile.TemporaryDirectory() as folder:
             start = time.perf_counter()
             places = TOOLS[name](repository, program, Path(folder) / "report.json")
