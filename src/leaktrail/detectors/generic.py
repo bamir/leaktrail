@@ -12,6 +12,10 @@ _KEY_WORDS = (
     r"secrets?|tokens?|credentials?|"
     r"(?:api|access|auth|private|encryption|signing|master)[_-]?key"
 )
+# The beginnings of all these names, and what can stand before "key".
+_FIRST_WORDS = ("passw", "passphrase", "pwd", "secret", "token", "credential")
+_KEY_KIND = re.compile(r"(?:api|access|auth|private|encryption|signing|master)[_-]?$")
+_LONGEST_KIND = len("encryption_")
 _NAME = (
     rf"(?i:(?:(?P<password>{_PASSWORD_WORDS})|{_KEY_WORDS}))"
     r"(?P<tail>[A-Za-z0-9_.-]{0,30})"
@@ -75,15 +79,58 @@ def find(text: str, path: str = "") -> Iterator[Iterator[tuple[int, int]]]:
     lowered = text.lower()
     if not any(keyword in lowered for keyword in _KEYWORDS):
         return
-    yield _apply(_QUOTED, text)
-    yield _apply(_CONNECTION, text)
+    # Trying the patterns at every character is slow, so they are only tried
+    # where a name is. A few letters get longer in lower case, which moves
+    # everything after them.
+    names = connections = None
+    if len(lowered) == len(text):
+        names = _name_starts(lowered)
+        connections = [
+            start
+            for name in names if lowered.startswith(("password", "pwd"), name)
+            for start in (name - 2, name - 1) if start >= 0 and text[start] in ";\"'"
+        ]
+    yield _apply(_QUOTED, text, names)
+    yield _apply(_CONNECTION, text, connections)
     if _is_config(path):
-        yield _apply(_UNQUOTED, text)
+        yield _apply(_UNQUOTED, text, names)
 
 
-def _apply(pattern: re.Pattern[str], text: str) -> Iterator[tuple[int, int]]:
+def _name_starts(lowered: str) -> list[int]:
+    """Every place where a name that _NAME accepts can start, in order."""
+    starts = []
+    for word in _FIRST_WORDS:
+        position = lowered.find(word)
+        while position >= 0:
+            starts.append(position)
+            position = lowered.find(word, position + 1)
+    position = lowered.find("key")
+    while position >= 0:
+        if before := _KEY_KIND.search(lowered, max(0, position - _LONGEST_KIND), position):
+            starts.append(before.start())
+        position = lowered.find("key", position + 1)
+    return sorted(starts)
+
+
+def _matches(
+    pattern: re.Pattern[str], text: str, starts: list[int] | None
+) -> Iterator[re.Match[str]]:
+    """The same matches as finditer, but only tried at these places."""
+    if starts is None:
+        yield from pattern.finditer(text)
+        return
+    end = 0
+    for start in starts:
+        if start >= end and (found := pattern.match(text, start)):
+            end = found.end()
+            yield found
+
+
+def _apply(
+    pattern: re.Pattern[str], text: str, starts: list[int] | None
+) -> Iterator[tuple[int, int]]:
     """Yield the start and end of each likely secret, in order."""
-    for found in pattern.finditer(text):
+    for found in _matches(pattern, text, starts):
         if _HARMLESS_TAIL.search(found["tail"]):
             continue
         group = next(

@@ -14,6 +14,7 @@ from leaktrail.reports import html, json, terminal
 from leaktrail.scanner import ScanResult, scan
 
 _MEGABYTE = 1024 * 1024
+_MAX_PROCESSES = 8
 _PATH_HELP = "repository folder (default: this folder)"
 _REPORTS = {"text": terminal, "json": json, "html": html}
 
@@ -161,6 +162,8 @@ def _scan(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> int
             arguments.path,
             max(1, int(arguments.max_file_size * _MEGABYTE)),
             check_dependencies=arguments.check_dependencies,
+            # One is left for git and for the rest of the computer.
+            processes=min(_MAX_PROCESSES, max(1, (os.cpu_count() or 1) - 1)),
         )
     except HistoryError as error:
         print(f"leaktrail: {terminal.escape(str(error))}", file=sys.stderr)
