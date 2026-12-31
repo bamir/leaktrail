@@ -364,7 +364,9 @@ def test_json_output(repo, capsys):
     assert report["scan"] == {
         "files": 1, "messages": 1, "skipped_binary": 0, "skipped_large": 0,
         "missing": 0, "is_shallow": False, "context_complete": True,
+        "code_files": 0, "code_complete": True,
     }
+    assert report["code_findings"] == []
     [finding] = report["findings"]
     assert finding["fix"]
     assert finding["masked"] == "ghp_" + MASK

@@ -140,7 +140,9 @@ def test_filters_match_the_findings():
                      ("medium", "unknown", "low")]
     offered = {(i["name"], i["value"]) for i in content.all("input") if "name" in i}
     names = ("severity", "status", "confidence")
-    assert offered == {pair for card in cards for pair in zip(names, card)}
+    assert offered == {pair for card in cards for pair in zip(names, card)} | {
+        ("kind", "secret")
+    }
     # Without JavaScript the filters stay hidden and every finding is visible.
     assert "hidden" in content.all("form")[0]
     assert not any("hidden" in a for a in content.all("article"))
@@ -210,7 +212,7 @@ def test_report_is_saved_and_replaced(repo, tmp_path, capsys):
     assert saved.startswith(b"<!DOCTYPE html>") and saved.endswith(b"</html>\n")
     assert b"\r" not in saved and SECRET.encode() not in saved
     shown = capsys.readouterr().out
-    assert "Found 1 possible secrets. Report saved to" in shown
+    assert "Found 1 possible secrets and 0 places with risky code. Report saved to" in shown
     assert sorted(p.name for p in tmp_path.iterdir()) == ["repo", "report.html"]
 
 

@@ -11,7 +11,7 @@ if (form) {
   const update = () => {
     const words = search.value.trim().toLowerCase();
     const chosen = {};
-    for (const name of ["severity", "status", "confidence"]) {
+    for (const name of ["kind", "severity", "status", "confidence"]) {
       const boxes = form.querySelectorAll(`input[name="${name}"]:checked`);
       chosen[name] = new Set([...boxes].map((box) => box.value));
     }

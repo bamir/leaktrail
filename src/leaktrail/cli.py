@@ -28,9 +28,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="command")
     scan_parser = commands.add_parser(
         "scan",
-        help="search every branch and tag for secrets",
+        help="search the history for secrets, and the current code for weaknesses",
         description="Search every branch and tag of a git repository for secrets. "
-        "Secrets are masked in the output.",
+        "Secrets are masked in the output. The PHP files in the last commit are "
+        "also checked for risky code.",
         epilog="Exit codes: 0 when the scan finished, with or without findings, "
         "and 2 when it could not.",
     )
@@ -91,7 +92,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"leaktrail: cannot save the report: {reason}", file=sys.stderr)
         return 2
     print(
-        f"Found {len(result.findings)} possible secrets. "
+        f"Found {len(result.findings)} possible secrets and "
+        f"{len(result.code_findings)} places with risky code. "
         f"Report saved to {terminal.escape(str(output))}"
     )
     return 0

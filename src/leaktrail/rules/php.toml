@@ -1,0 +1,135 @@
+# What LeakTrail says about each kind of risky PHP code.
+# The checks themselves are in src/leaktrail/detectors/php/. See docs/RULES.md.
+
+[[rules]]
+id = "php-sql-injection"
+name = "SQL built from user input"
+severity = "critical"
+description = "A visitor can change this database query, and could read, change or delete data."
+fix = [
+  "Put a placeholder in the query instead of the value, such as WHERE id = ?.",
+  "Pass the value separately, with prepare() and execute() in PDO or MySQLi.",
+  "Placeholders do not work for table and column names. Choose those from a fixed list in the code.",
+]
+
+[[rules]]
+id = "php-code-injection"
+name = "User input run as code"
+severity = "critical"
+description = "A visitor can choose the PHP code or function that runs here, and could take over the server."
+fix = [
+  "Do not pass user input to eval, assert, create_function or call_user_func.",
+  "If the visitor has to choose an action, look it up in a fixed list in the code.",
+]
+
+[[rules]]
+id = "php-command-injection"
+name = "System command built from user input"
+severity = "critical"
+description = "A visitor can add their own commands to this one, and could take over the server."
+fix = [
+  "Use a PHP function or library instead of a system command if there is one.",
+  "Otherwise start the program with proc_open and a list of arguments, so that no shell is used.",
+  "If you must build a command as text, pass every value through escapeshellarg.",
+]
+
+[[rules]]
+id = "php-file-inclusion"
+name = "Included file chosen by user input"
+severity = "critical"
+description = "A visitor can choose which file is run as PHP, and could read private files or run their own code."
+fix = [
+  "Make a fixed list of the pages that may be included, and look the user's choice up in it.",
+  "Show an error page for anything that is not in the list.",
+]
+
+[[rules]]
+id = "php-unsafe-unserialize"
+name = "User input passed to unserialize"
+severity = "high"
+description = "A visitor can create objects of any class here, which can lead to running code on the server."
+fix = [
+  "Use json_encode and json_decode for data that passes through the browser.",
+  "If you have to keep unserialize, set the allowed_classes option to false.",
+]
+
+[[rules]]
+id = "php-path-traversal"
+name = "File path built from user input"
+severity = "high"
+description = "A visitor can use ../ to reach files outside the intended folder, or give a web address to some functions."
+fix = [
+  "Look the file up by an ID or in a fixed list, instead of using a name from the visitor.",
+  "If you need the name, pass it through basename to remove any folders.",
+  "Check with realpath that the result is still inside the intended folder.",
+]
+
+[[rules]]
+id = "php-ssrf"
+name = "Web request to an address from user input"
+severity = "high"
+description = "A visitor can make the server contact any address, including internal systems that they cannot reach."
+fix = [
+  "Choose the host from a fixed list in the code, and let the visitor supply only the remaining part.",
+  "Allow only https, and do not follow redirects to other hosts.",
+]
+
+[[rules]]
+id = "php-xss"
+name = "User input shown without escaping"
+severity = "high"
+description = "A link to this page can carry a script that runs in the browser of whoever opens it."
+fix = [
+  "Pass the value through htmlspecialchars right where it is printed.",
+  "Inside a script, use json_encode with the JSON_HEX_TAG option instead.",
+]
+
+[[rules]]
+id = "php-tls-check-disabled"
+name = "Certificate check turned off"
+severity = "high"
+description = "This connection accepts any certificate, so someone on the network can read and change what is sent."
+fix = [
+  "Remove the setting, because checking certificates is the default.",
+  "If the check then fails, fix the cause: update the server's list of trusted certificates, or add the private one to it.",
+]
+
+[[rules]]
+id = "php-weak-password-hash"
+name = "Password stored with a fast hash"
+severity = "high"
+description = "Fast hashes such as MD5, SHA-1 and SHA-256 let an attacker who gets the database guess passwords very quickly."
+fix = [
+  "Use password_hash to store passwords and password_verify to check them.",
+  "Replace each old hash when its user next logs in, because the old ones cannot be converted.",
+]
+
+[[rules]]
+id = "php-open-redirect"
+name = "Redirect to an address from user input"
+severity = "medium"
+description = "A link to your site can send people to a fake one, which makes phishing more convincing."
+fix = [
+  "Redirect only to pages from a fixed list, or to paths on your own site.",
+  "Refuse values that contain a host, including ones that start with // or a backslash.",
+]
+
+[[rules]]
+id = "php-weak-random"
+name = "Secret made with predictable random numbers"
+severity = "medium"
+description = "The results of rand, mt_rand, uniqid and similar functions can be predicted, so this value can be guessed."
+fix = [
+  "Use bin2hex(random_bytes(32)) for tokens, and random_int for numbers.",
+  "Replace values that were made the old way and are still in use.",
+]
+
+[[rules]]
+id = "php-eval"
+name = "Text run as code with eval"
+severity = "medium"
+description = "LeakTrail did not see user input here, but anyone who can influence this text can run code on the server."
+fix = [
+  "Check where the text comes from.",
+  "Replace eval with ordinary code, such as a function, an array of choices or a template library.",
+]

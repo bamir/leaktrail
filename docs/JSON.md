@@ -11,10 +11,13 @@
 | `scan.files`, `scan.messages` | File versions, and commit and tag messages, that were scanned |
 | `scan.skipped_binary`, `scan.skipped_large`, `scan.missing` | What was not scanned |
 | `scan.is_shallow` | `true` if this copy has incomplete history |
-| `scan.context_complete` | `false` if git could not read who added the secrets, or the current files |
+| `scan.context_complete` | `false` if git could not read who added the secrets or changed the code, or the current files |
+| `scan.code_files` | PHP files in the last commit that were checked for risky code |
+| `scan.code_complete` | `false` if some of those files could not be checked |
 | `findings` | One entry for each different secret, most severe first |
+| `code_findings` | One entry for each kind of risky code on a line, most severe first |
 
-Each finding has:
+Each entry in `findings` has:
 
 | Field | Meaning |
 |---|---|
@@ -28,3 +31,15 @@ Each finding has:
 - `introduced.commit` is `null` when the secret is only in a tag message. The author is then whoever made the tag.
 - `object_id` is the file version, commit or tag that holds the secret. `git show` with this id prints the real secret.
 - A location's `commit` is the first one that had this content at this path.
+
+Each entry in `code_findings` has:
+
+| Field | Meaning |
+|---|---|
+| `rule_id`, `name`, `severity`, `description`, `fix` | From the [PHP rules](RULES.md#risky-php-code) |
+| `confidence` | `low` if the value seems to have been checked first, or if this rule is often wrong |
+| `path`, `line` | Where the code is at `HEAD` |
+| `object_id` | The file version |
+| `last_changed` | The commit that last changed the line, with the same fields as `introduced`. `null` if unknown |
+
+The code itself is not included, because the line could contain a secret.

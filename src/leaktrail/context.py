@@ -153,6 +153,38 @@ def load(
     return context
 
 
+def last_changes(
+    repository: Repository, places: dict[bytes, set[int]], redact: Callable[[str], str]
+) -> tuple[dict[tuple[bytes, int], Origin | None], bool]:
+    """Find who last changed these lines of the current files.
+
+    Returns the answers, and whether git could give all of them.
+    """
+    context = Context(redact)
+    commits: dict[tuple[bytes, int], str] = {}
+    try:
+        context.boundary = repository.shallow_boundary()
+    except HistoryError:
+        # Without it, the wrong person could be blamed.
+        return {}, False
+    for path, lines in places.items():
+        try:
+            found = repository.last_changes(path, lines)
+        except HistoryError:
+            context.complete = False
+            continue
+        commits.update({(path, line): commit for line, commit in found.items()})
+    try:
+        context.headers.update(repository.headers(set(commits.values())))
+    except HistoryError:
+        context.complete = False
+    origins = {
+        place: context._origin(commit, commit, "file")
+        for place, commit in commits.items()
+    }
+    return origins, context.complete
+
+
 def _parse_person(header: bytes) -> tuple[str, str, str | None] | None:
     """Return (name, email, date) from the header of a commit or tag.
 

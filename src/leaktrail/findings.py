@@ -45,6 +45,25 @@ class Finding:
     fix: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class CodeFinding:
+    """Risky code in a file at HEAD.
+
+    The code itself is left out, because the line could contain a secret.
+    """
+
+    rule_id: str
+    name: str
+    severity: str
+    confidence: str
+    path: str
+    line: int
+    object_id: str
+    last_changed: Origin | None  # the commit that last changed the line
+    description: str
+    fix: tuple[str, ...]
+
+
 def mask(secret: str, rule: Rule) -> str:
     """Hide a secret.
 
