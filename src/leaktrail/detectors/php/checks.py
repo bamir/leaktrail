@@ -11,7 +11,7 @@ from collections.abc import Iterator
 
 from leaktrail.detectors.php import lexer
 from leaktrail.detectors.php.lexer import (
-    CAST, MAX_DEPTH, NAME, NUMBER, STRING, SYMBOL, TEXT, VARIABLE, Token, TooDeep,
+    CAST, MAX_DEPTH, NAME, NUMBER, PAGE, STRING, SYMBOL, TEXT, VARIABLE, Token, TooDeep,
 )
 
 # What a value is dangerous for.
@@ -28,13 +28,18 @@ LOCATION = 1 << 12  # starts with the name of the header that redirects
 UPLOAD = 1 << 13  # an entry of $_FILES, of which only some parts are user input
 INPUT_STREAM = 1 << 14  # the address of the request body
 FIXED = FIXED_HOST | FIXED_PATH
-INPUT = DANGERS | SURE
+LEADING = 1 << 19  # user input comes first, so it can be a whole address
+WEB = 1 << 20  # starts with http://, but the host is not complete
+STARTS = FIXED | LOCATION | LEADING | WEB  # only true for the start of a value
+INPUT = DANGERS | SURE | LEADING
 STRONG_RANDOM = 1 << 15  # also made with a safe random function
 EITHER_RANDOM = RANDOM | STRONG_RANDOM
 URL_ENCODED = 1 << 16  # decoding it would bring the dangers back
 HTML_ENCODED = 1 << 17
 IDENTIFIER = 1 << 18  # escaped as an SQL name, which is not safe inside '...'
-EVERYTHING = (1 << 19) - 1
+SQL_ESCAPED = 1 << 21  # escaped as SQL text, which is only safe inside quotes
+JSON = 1 << 22  # can still contain HTML tags
+EVERYTHING = (1 << 23) - 1
 
 _REQUEST_VARIABLES = frozenset(("_GET", "_POST", "_REQUEST", "_COOKIE"))
 _SERVER_KEYS = {
@@ -63,6 +68,11 @@ _SQL_START = re.compile(
 _HOST_START = re.compile(r"(?i)https?://[^/?#%\s]{1,253}[/?#]")
 _PATH_START = re.compile(r"/[^/\\%]|[\w.-]{1,99}[/?#]|[?#]")
 _LOCATION_HEADER = re.compile(r"(?i)\s{0,9}(?:location|refresh)\s{0,9}:\s{0,9}")
+_WEB_START = re.compile(r"(?i)(?:https?|ftp)://")
+_LINK_START = re.compile(r"(?i)[\s\"'](?:href|action|formaction)\s{0,5}=\s{0,5}\\?[\"']?$")
+_SCRIPT_TAG = re.compile(r"(?i)<(/?)script\b")
+_JSON_HEADER = re.compile(r"(?i)\s*content-type\s*:\s*(?:application|text)/(?:\w+\+)?(?:json|javascript)")
+_QUOTE = re.compile(r"[\"'`]")
 _TEXT_FORMAT = re.compile(r"%[^%a-zA-Z]{0,20}s")
 
 # Functions whose result still contains their input.
@@ -81,7 +91,15 @@ _CLEANING = frozenset(
     "str_replace str_ireplace preg_replace preg_replace_callback addslashes "
     "strip_tags strtr realpath escapeshellcmd sanitize_text_field parse_url".split()
 )
+# Their result still needs quotes around it in the query.
+_QUOTE_NEEDED = frozenset(
+    "mysqli_real_escape_string mysql_real_escape_string pg_escape_string "
+    "sqlite_escape_string esc_sql real_escape_string escape_string "
+    "escapestring".split()
+)
 _ENCODING = {
+    **dict.fromkeys(_QUOTE_NEEDED, SQL_ESCAPED),
+    **dict.fromkeys(("json_encode", "wp_json_encode"), JSON),
     **dict.fromkeys(("urlencode", "rawurlencode"), URL_ENCODED),
     **dict.fromkeys(
         ("htmlspecialchars", "htmlentities", "esc_html", "esc_attr"), HTML_ENCODED),
@@ -96,7 +114,7 @@ _ESCAPING = {
     **dict.fromkeys(
         ("htmlspecialchars", "htmlentities", "esc_html", "esc_attr", "esc_textarea",
          "wp_kses", "wp_kses_post", "esc_js", "e", "h"), HTML),
-    "json_encode": HTML,
+    "json_encode": HTML,  # see _show for the cases where this is not enough
     "wp_json_encode": HTML,
     "esc_url": HTML,
     "urlencode": HTML | URL | PATH | SQL,
@@ -146,6 +164,10 @@ _FILE_FUNCTIONS = frozenset(
     "copy rename scandir opendir glob parse_ini_file show_source highlight_file "
     "simplexml_load_file move_uploaded_file".split()
 )
+# These also accept a web address in place of a file name.
+_FETCHING = frozenset(
+    "file_get_contents file readfile fopen copy simplexml_load_file".split()
+)
 _REQUEST_SENDING = frozenset(
     "curl_init fsockopen get_headers wp_remote_get wp_remote_post wp_remote_request "
     "wp_remote_head".split()
@@ -174,8 +196,11 @@ _MAX_NAMES = 20
 class _Scope:
     """The variables of one function."""
 
-    def __init__(self, parent: "_Scope | None" = None) -> None:
-        self.parent = parent  # only for functions that can use outside variables
+    def __init__(
+        self, parent: "_Scope | None" = None, captured: frozenset[str] = frozenset()
+    ) -> None:
+        self.parent = parent  # only for functions inside another one
+        self.captured = captured  # the outside variables that it can use
         self.values: dict[str, tuple[int, int]] = {}  # name: (flags, position)
         self.checked: set[str] = set()
 
@@ -184,7 +209,13 @@ class _Scope:
         while scope is not None:
             if (value := scope.values.get(name)) is not None:
                 return value
-            scope = scope.parent
+            scope = scope._outside(name)
+        return None
+
+    def _outside(self, name: str) -> "_Scope | None":
+        variable = name.partition("[")[0]
+        if variable in self.captured or variable.startswith(("this->", "_")):
+            return self.parent
         return None
 
     def is_checked(self, name: str) -> bool:
@@ -192,7 +223,7 @@ class _Scope:
         while scope is not None:
             if name in scope.checked:
                 return True
-            scope = scope.parent
+            scope = scope._outside(name)
         return False
 
 
@@ -200,7 +231,7 @@ class _Operand:
     """One value in an expression, such as $a['b']->c or f($x)."""
 
     __slots__ = ("flags", "keep", "variable", "names", "word", "start", "literal",
-                 "before", "receiver", "is_member", "opens_quote")
+                 "before", "receiver", "is_member", "text")
 
     def __init__(self, start: int, flags: int = 0, before: str = "") -> None:
         self.start = start
@@ -213,14 +244,15 @@ class _Operand:
         self.before = before  # the token in front of it
         self.receiver = ""  # what comes before -> or ::
         self.is_member = False
-        self.opens_quote = False  # a text that ends with '
+        self.text = ""  # the text itself, for a text
 
 
 class _Level:
     """One expression that is being read."""
 
     __slots__ = ("flags", "started", "pending", "keep", "targets", "statement",
-                 "statement_start", "key", "in_quote")
+                 "statement_start", "key", "quote", "tail",
+                 "has_text")
 
     def __init__(self) -> None:
         self.reset()
@@ -228,7 +260,9 @@ class _Level:
     def reset(self) -> None:
         self.flags = 0
         self.started = False
-        self.in_quote = False  # the text before the next value ends with '
+        self.quote = ""  # the quote inside the text that is still open
+        self.tail = ""  # the end of the text before the next value
+        self.has_text = False
         self.pending: _Operand | None = None
         self.keep = EVERYTHING  # what survives of the next value
         self.targets: list[tuple[_Operand, str, int]] = []
@@ -242,7 +276,8 @@ class _Frame(_Level):
 
     __slots__ = ("bracket", "operand", "call", "arguments", "names", "literals",
                  "filter", "is_safe", "each", "scope", "start", "is_parameters",
-                 "declares", "is_curl_address")
+                 "declares", "is_curl_address", "captured", "is_captured",
+                 "is_global")
 
     def __init__(self, bracket: str, start: int, operand: _Operand | None = None) -> None:
         super().__init__()
@@ -260,6 +295,9 @@ class _Frame(_Level):
         self.is_parameters = False
         self.declares = ""  # set between "function" and its body
         self.is_curl_address = False
+        self.captured: list[str] = []  # the variables after "use"
+        self.is_captured = False  # between the brackets after "use"
+        self.is_global = False  # inside a "global $a, $b" statement
 
 
 def find(text: str) -> list[tuple[int, str, bool]]:
@@ -270,7 +308,9 @@ def find(text: str) -> list[tuple[int, str, bool]]:
 class _Reader:
     def __init__(self) -> None:
         self.found: list[tuple[int, str, bool]] = []
-        self.scope = _Scope()
+        self.scope = self.file_scope = _Scope()
+        self.in_script = False  # between <script> and </script>
+        self.is_json = False  # the page was declared to be JSON or a script
         self.frames = [_Frame("{", 0)]
         self.open = {"(": 0, "[": 0, "{": 0, '"': 0, "`": 0}
         self.loop_variables: list[str] = []  # of the foreach that was just read
@@ -281,7 +321,12 @@ class _Reader:
             kind, value, start = token
             if kind == SYMBOL:
                 self._symbol(value, start)
-            elif not self.frames[-1].is_parameters:
+            elif kind == PAGE:
+                self._see_script(value)
+            elif self.frames[-1].is_parameters:
+                if kind == VARIABLE and self.frames[-1].is_captured:
+                    self.frames[-2].captured.append(value)
+            else:
                 if kind == NAME:
                     self._name(value, start)
                 elif kind == VARIABLE:
@@ -303,7 +348,7 @@ class _Reader:
         """Start a new value, after adding the one before it."""
         self._flush()
         frame = self.frames[-1]
-        operand = _Operand(start, flags, self.last.value if self.last.kind != STRING else "")
+        operand = _Operand(start, flags, self.last.value if self.last.kind not in (STRING, PAGE) else "")
         operand.keep = frame.keep
         frame.keep = EVERYTHING
         frame.pending = operand
@@ -315,6 +360,13 @@ class _Reader:
             if frame.pending:  # $object->$name
                 frame.pending.variable = frame.pending.word = ""
                 frame.pending.is_member = True
+            return
+        if frame.is_global:
+            if (known := self.file_scope.get(name)) is not None:
+                flags = known[0]
+                if self.file_scope.is_checked(name):
+                    flags &= ~SURE
+                self.scope.values[name] = (flags, start)
             return
         if frame.each is not None:  # foreach (... as $key => $value)
             operand = _Operand(start)
@@ -349,6 +401,12 @@ class _Reader:
             self._flush()
             frame.flags, frame.started = 0, False
             frame.statement, frame.statement_start = lowered, start
+            frame.quote, frame.has_text = "", False
+            frame.tail = self.last.value[-100:] if self.last.kind == PAGE else ""
+            return
+        if lowered == "global":
+            self._flush()
+            frame.is_global = True
             return
         if lowered in ("function", "fn"):
             self._flush()
@@ -373,6 +431,8 @@ class _Reader:
             "filter_default", "filter_unsafe_raw", "filter_callback"
         ):  # and not a flag, such as FILTER_FLAG_ALLOW_FRACTION
             frame.filter = lowered
+        if lowered == "json_hex_tag":
+            frame.is_safe = True
         if lowered == "curlopt_url":
             frame.is_curl_address = True
         operand = self._new(start)
@@ -415,10 +475,13 @@ class _Reader:
                 flags |= LOCATION
             if _HOST_START.match(rest):
                 flags |= FIXED_HOST
+            elif _WEB_START.match(rest):
+                flags |= WEB
             elif _PATH_START.match(rest):
                 flags |= FIXED_PATH
         operand = self._new(start, flags)
-        operand.opens_quote = value.endswith("'")
+        operand.text = value
+        self._see_script(value)
         if kind == STRING:
             operand.literal = value
             if value == "0":
@@ -433,16 +496,39 @@ class _Reader:
         flags = operand.flags
         if (operand.variable or operand.is_member) and _PASSWORD_NAME.search(operand.word):
             flags |= PASSWORD
-        if flags & IDENTIFIER and frame.in_quote:
-            flags |= SQL
-        frame.in_quote = operand.opens_quote
-        flags &= operand.keep
+        flags = self._in_context(frame, flags) & operand.keep
+        if operand.text:
+            frame.tail, frame.has_text = operand.text[-100:], True
+            for quote in _QUOTE.findall(operand.text):
+                frame.quote = _next_quote(frame.quote, quote)
+        else:
+            frame.tail = ""
         if frame.started:
-            flags &= ~(FIXED | LOCATION)
+            flags &= ~STARTS
         frame.flags |= flags
         frame.started = True
         if operand.variable and len(frame.names) < _MAX_NAMES:
             frame.names.append(operand.variable)
+
+    def _in_context(self, frame: _Frame, flags: int) -> int:
+        """Bring back a danger if the text around an escaped value allows it."""
+        if flags & IDENTIFIER and frame.quote == "'":
+            flags |= SQL
+        if flags & SQL_ESCAPED and frame.has_text:
+            if not frame.quote:
+                flags |= SQL
+            flags &= ~SQL_ESCAPED
+        if flags & HTML_ENCODED and flags & URL and not flags & FIXED:
+            # A link can start with javascript:, which needs no HTML at all.
+            if frame.tail and _LINK_START.search(frame.tail):
+                flags |= HTML
+        if flags & JSON and self.in_script and (frame.has_text or frame.statement):
+            flags &= ~JSON
+        return flags
+
+    def _see_script(self, text: str) -> None:
+        for tag in _SCRIPT_TAG.finditer(text):
+            self.in_script = not tag.group(1)
 
     def _drop(self, keep: int) -> None:
         """The values on both sides are only compared or calculated with."""
@@ -470,6 +556,7 @@ class _Reader:
         elif symbol == ";":
             self._end_expression()
             frame.declares = ""
+            frame.is_global = False
         elif symbol == ",":
             self._end_argument(is_last=False)
         elif symbol in _ASSIGNMENTS:
@@ -507,7 +594,10 @@ class _Reader:
                 is_closure = frame.declares == "closure"
                 self._flush()
                 block.scope = self.scope
-                self.scope = _Scope(self.scope if is_closure else None)
+                self.scope = (
+                    _Scope(self.scope, frozenset(frame.captured)) if is_closure
+                    else _Scope()
+                )
                 frame.declares = ""
             else:
                 self._end_expression()
@@ -534,6 +624,9 @@ class _Reader:
         ):
             inner = _Frame("(", start)
             inner.is_parameters = True
+            inner.is_captured = self.last.value.lower() == "use"
+            if inner.is_captured:
+                frame.captured = []
             if frame.declares == "fn":
                 frame.declares = ""
             elif self.last.value.lower() in ("function", "&"):
@@ -682,7 +775,7 @@ class _Reader:
             if frame.key.lower() == "curlopt_url":
                 self._check(URL, "php-ssrf", self.last.start, flags)
         if frame.statement in ("echo", "print"):
-            self._check(HTML, "php-xss", frame.statement_start, flags)
+            self._show(frame.statement_start, flags)
         elif frame.statement:
             self._check(PATH, "php-file-inclusion", frame.statement_start, flags)
         frame.reset()
@@ -704,7 +797,7 @@ class _Reader:
             frame.arguments.append(flags)
             frame.literals.append(literal)
         else:  # a long list
-            frame.arguments[-1] |= flags & ~FIXED
+            frame.arguments[-1] |= flags & ~STARTS
 
     def _assign(
         self, operand: _Operand, flags: int, start: int, is_kept: bool = False
@@ -721,7 +814,7 @@ class _Reader:
             if known is not None:
                 if is_kept:
                     old = known[0]
-                    flags &= ~FIXED
+                    flags &= ~STARTS
                 elif may_not_run or known[1] < block:
                     # The old value is still there if this part is skipped.
                     old = known[0]
@@ -750,6 +843,15 @@ class _Reader:
             return
         if flags & danger:
             self._report(rule_id, start, flags)
+
+    def _show(self, start: int, flags: int) -> None:
+        """Check a value that becomes part of the page."""
+        if flags & HTML:
+            self._report("php-xss", start, flags)
+        elif flags & JSON and not self.in_script and not self.is_json:
+            # Without a JSON header, the browser reads this as a web page. The
+            # header may be sent somewhere else, so this is not certain.
+            self._report("php-xss", start, 0)
 
     def _disabled(self, start: int) -> None:
         """A false or 0. Report it if it turns off a certificate check."""
@@ -831,8 +933,10 @@ class _Reader:
             if name in ("copy", "rename", "move_uploaded_file"):
                 for flags in arguments[:2]:
                     self._check(PATH, "php-path-traversal", start, flags)
-            else:
+            elif not first & WEB:
                 self._check(PATH, "php-path-traversal", start, first)
+            if name in _FETCHING and first & (LEADING | WEB):
+                self._check(URL, "php-ssrf", start, first)
             if first & INPUT_STREAM:
                 return INPUT
         elif name in _REQUEST_SENDING:
@@ -841,6 +945,8 @@ class _Reader:
             if frame.is_curl_address and len(arguments) > 2:
                 self._check(URL, "php-ssrf", start, arguments[2])
         elif name == "header":
+            if frame.literals[:1] and _JSON_HEADER.match(frame.literals[0] or ""):
+                self.is_json = True
             if first & LOCATION and not first & FIXED:
                 self._check(URL, "php-open-redirect", start, first)
         elif name in _REDIRECTING:
@@ -849,7 +955,7 @@ class _Reader:
         elif name in _PRINTING:
             if name != "print_r" or len(arguments) == 1:
                 flags = self._formatted(frame) if name == "printf" else everything
-                self._check(HTML, "php-xss", start, flags)
+                self._show(start, flags)
         elif name in _FAST_HASHES:
             index = 1 if name == "hash" else 0
             if len(arguments) > index and arguments[index] & PASSWORD:
@@ -875,16 +981,16 @@ class _Reader:
             return everything & ~SQL | (IDENTIFIER if everything & SQL else 0)
         if name in _ESCAPING:
             flags = everything & ~_ESCAPING[name]
-            if everything & DANGERS:
+            if everything & DANGERS and not (_ENCODING.get(name) == JSON and frame.is_safe):
                 flags |= _ENCODING.get(name, 0)
             return flags if flags & DANGERS else flags & ~SURE
         if name == "filter_var":
             return _filtered(first, frame.filter)
         if name in _CLEANING:
-            return everything & ~(SURE | FIXED | LOCATION)
+            return everything & ~(SURE | STARTS)
         if name in _PASSING:
             start = first if name in _KEEPS_START else 0
-            return everything & ~(FIXED | LOCATION) | start & (FIXED | LOCATION)
+            return everything & ~STARTS | start & STARTS
         return 0
 
     def _formatted(self, frame: _Frame) -> int:
@@ -894,8 +1000,31 @@ class _Reader:
             return first
         flags = first
         for other in frame.arguments[1:]:
-            flags |= other & ~(FIXED | LOCATION)
+            flags |= other & ~STARTS
+        if flags & SQL_ESCAPED and frame.literals[0] is not None:
+            flags = _formatted_sql(frame.literals[0], flags)
+        if flags & JSON and _SCRIPT_TAG.search(frame.literals[0] or ""):
+            flags &= ~JSON
         return flags
+
+
+def _next_quote(current: str, quote: str) -> str:
+    """The quote that is open after this one."""
+    if not current:
+        return quote
+    return "" if current == quote else current
+
+
+def _formatted_sql(text: str, flags: int) -> int:
+    """Check that each %s for an escaped value has quotes around it."""
+    quote, position = "", 0
+    for found in _TEXT_FORMAT.finditer(text):
+        for mark in _QUOTE.findall(text, position, found.start()):
+            quote = _next_quote(quote, mark)
+        position = found.end()
+        if not quote:
+            flags |= SQL
+    return flags & ~SQL_ESCAPED
 
 
 def _is_weak_secret(name: str, flags: int) -> bool:
