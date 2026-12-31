@@ -113,3 +113,97 @@ fix = [
   "Use RandomNumberGenerator.GetBytes for tokens, and RandomNumberGenerator.GetInt32 for numbers.",
   "Replace values that were made the old way and are still in use.",
 ]
+
+[[rules]]
+id = "cs-ldap-injection"
+name = "Directory search built from user input"
+severity = "high"
+description = "A visitor can change this LDAP search, and could sign in as someone else or read other people's records."
+fix = [
+  "Escape \\, *, (, ) and the null character in each value before it goes into the filter.",
+  "Accept only the characters that the value needs, such as letters and digits in a user name.",
+]
+
+[[rules]]
+id = "cs-xpath-injection"
+name = "XML search built from user input"
+severity = "high"
+description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
+fix = [
+  "Use a variable in the search and pass the value with a custom XsltContext, or search with LINQ to XML instead.",
+]
+
+[[rules]]
+id = "cs-regex-injection"
+name = "Search pattern built from user input"
+severity = "medium"
+description = "A visitor can choose this regular expression. A crafted one can keep the server busy for a very long time."
+fix = [
+  "Pass the value through Regex.Escape, or use an ordinary text search such as text.Contains(value).",
+  "Give the Regex a time limit with its matchTimeout argument.",
+]
+
+[[rules]]
+id = "cs-cors-any-site"
+name = "Every other site allowed to read responses"
+severity = "medium"
+description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
+fix = [
+  "Keep a list of the sites that need access, and send the header only when the Origin is on it.",
+  "If the data is public, send * instead, and do not allow credentials.",
+]
+
+[[rules]]
+id = "cs-weak-encryption"
+name = "Weak encryption"
+severity = "medium"
+description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
+fix = [
+  "Use AesGcm with a new random nonce each time.",
+  "Encrypt stored data again, because the old copy is still weak.",
+]
+
+[[rules]]
+id = "cs-old-tls"
+name = "Old and unsafe version of TLS allowed"
+severity = "medium"
+description = "SSL and TLS before version 1.2 have known weaknesses, so someone on the network may be able to read or change the traffic."
+fix = [
+  "Remove the setting, so that the system chooses, or allow only Tls12 and Tls13.",
+]
+
+[[rules]]
+id = "cs-jwt-not-verified"
+name = "Sign-in token accepted without a check"
+severity = "high"
+description = "A token whose signature is not checked can be made by anyone, so a visitor could sign in as someone else."
+fix = [
+  "Remove the line, so that tokens must be signed.",
+]
+
+[[rules]]
+id = "cs-insecure-cookie"
+name = "Cookie with a protection turned off"
+severity = "low"
+description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
+fix = [
+  "Set HttpOnly to true, unless a script on the page has to read this cookie.",
+]
+
+[[rules]]
+id = "cs-csrf-disabled"
+name = "Protection against forged requests turned off"
+severity = "medium"
+description = "Another site could make a signed-in visitor's browser send requests here. This is only safe if sign-in does not use cookies."
+fix = [
+  "Remove IgnoreAntiforgeryToken, or use a token in a header instead of a cookie to sign people in.",
+]
+
+[[rules]]
+id = "cs-xxe"
+name = "XML reader that can load outside files"
+severity = "high"
+description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."
+fix = [
+  "Set XmlResolver to null, and leave DtdProcessing at Prohibit.",
+]

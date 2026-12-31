@@ -5,9 +5,9 @@ from collections.abc import Sequence
 
 from leaktrail.detectors.code.braces import BraceReader
 from leaktrail.detectors.code.engine import (
-    ANY, CODE, HTML, INPUT, NUMBERS, PASSWORD, PATH, RANDOM, RECEIVER, REDIRECT, SHELL,
-    SQL, STRONG_RANDOM, SURE, URL, Call, Scope, Sink, Spec, Value, by_word,
-    is_query, split, words,
+    ANY, CODE, HTML, INPUT, NUMBERS, PASSWORD, PATH, QUERY, RANDOM, RECEIVER, REDIRECT,
+    REGEX, SHELL, SQL, STRONG_RANDOM, SURE, URL, Call, Risk, Scope, Sink, Spec, Value,
+    allows_origin, by_word, gets, is_query, split, words,
 )
 from leaktrail.detectors.code.language import Language
 from leaktrail.detectors.code.lexer import NAME, STRING, Syntax, Token
@@ -18,6 +18,32 @@ _ON_THIS_SITE = INPUT & ~(URL | REDIRECT)  # always starts with a slash or this 
 def _is_builder(call: Call) -> bool:
     """HttpRequest.newBuilder(uri) and new Request.Builder().url(address)."""
     return "Builder" in call.value.path or "WebClient" in call.value.path
+
+
+def _is_directory(call: Call) -> bool:
+    receiver = (call.value.text + call.value.path).lower()
+    return any(word in receiver for word in ("ldap", "ctx", "context", "directory"))
+
+
+def _is_xpath(call: Call) -> bool:
+    return "xpath" in (call.value.text + call.value.path).lower()
+
+
+_WEAK_CIPHER = re.compile(
+    r"(?i)^(?:DES|DESede|RC2|RC4|ARCFOUR|Blowfish)\b|^AES$|^(?!RSA)\w{1,20}/ECB/")
+
+
+def _has_weak_cipher(call: Call) -> bool:
+    return bool(call.arguments and _WEAK_CIPHER.search(call.arguments[0].literal or ""))
+
+
+def _skips_host_key(call: Call) -> bool:
+    return [(argument.literal or "").lower() for argument in call.arguments] == [
+        "stricthostkeychecking", "no"]
+
+
+def _turns_off(call: Call) -> bool | None:
+    return None if gets("false")(call) else False
 
 
 _SINKS = by_word([
@@ -73,7 +99,42 @@ _SINKS = by_word([
     *(Sink(f"DigestUtils.{name}", PASSWORD, "weak-password-hash")
       for name in words("md5Hex md5 sha1Hex sha1 sha256Hex sha256 sha512Hex sha512 "
                         "md5DigestAsHex")),
+    Sink("Pattern.compile", REGEX, "regex-injection"),
+    # With two arguments, this usually compares a password with its hash.
+    Sink("*.matches", REGEX, "regex-injection", when=lambda call: len(call.arguments) == 1),
+    *(Sink(f"*.{name}", REGEX, "regex-injection") for name in words("replaceAll replaceFirst")),
+    Sink("*.search", QUERY, "ldap-injection", ANY, when=_is_directory),
+    *(Sink(f"*.{name}", QUERY, "xpath-injection", when=_is_xpath)
+      for name in words("evaluate compile selectNodes selectSingleNode")),
+    Sink("*.lookup", CODE, "jndi-injection", when=_is_directory),
+    Sink("Velocity.evaluate", CODE, "template-injection", ANY),
+    Sink("new Template", CODE, "template-injection", ANY),
+    *(Sink(f"@response.{name}", URL, "cors-any-site", 1, when=allows_origin)
+      for name in words("setHeader addHeader")),
 ])
+
+_RISKS = by_word([
+    Risk("Cipher.getInstance", "weak-encryption", _has_weak_cipher),
+    Risk("SSLContext.getInstance", "old-tls", gets("sslv3", "tlsv1", "tlsv1.1")),
+    Risk("Algorithm.none", "jwt-not-verified"),
+    Risk("*.parseClaimsJwt", "jwt-not-verified"),
+    Risk("*.parseUnsecuredClaims", "jwt-not-verified"),
+    *(Risk(f"*.{name}", "ssh-host-unchecked", _skips_host_key)
+      for name in words("setConfig put setProperty")),
+    *(Risk(f"*.{name}", "insecure-cookie", _turns_off) for name in words("setHttpOnly setSecure")),
+    Risk("*csrf().disable", "csrf-disabled", lambda call: None),
+    Risk("csrf.disable", "csrf-disabled", lambda call: None),
+    Risk("*.csrf", "csrf-disabled", lambda call: None if any(
+        "disable" in (argument.text + argument.returns)
+        for argument in call.arguments) else False),
+])
+# What reads XML, and what in the file shows that outside entities are off.
+_READS_XML = re.compile(
+    r"(?:newDocumentBuilder\(\)\.parse|newSAXParser\(\)\.parse|new SAXBuilder\(\)\.build|"
+    r"new SAXReader\(\)\.read|XMLInputFactory\.\w{1,30}\(\)\.createXML\w{1,20})$")
+_SAFE_XML = re.compile(
+    r"disallow-doctype-decl|external-general-entities|FEATURE_SECURE_PROCESSING|"
+    r"ACCESS_EXTERNAL_DTD|SUPPORT_DTD|IS_SUPPORTING_EXTERNAL_ENTITIES")
 
 _SPEC = Spec(
     prefix="java",
@@ -83,6 +144,7 @@ _SPEC = Spec(
         "HttpServletResponse": "@response", "ServletResponse": "@response",
         "Random": "new Random()", "SecureRandom": "new SecureRandom()",
         "MessageDigest": "MessageDigest.getInstance()",
+        "InitialContext": "new InitialContext()",
     },
     aliases={
         "this.request": "@request",
@@ -98,12 +160,14 @@ _SPEC = Spec(
         "@request.getRequestURL()": _ON_THIS_SITE & ~PATH,
     },
     sinks=_SINKS,
+    risks=_RISKS,
     risky_names={
         "ALLOW_ALL_HOSTNAME_VERIFIER": "tls-check-disabled",
         "AllowAllHostnameVerifier": "tls-check-disabled",
         "NoopHostnameVerifier": "tls-check-disabled",
         "TrustAllStrategy": "tls-check-disabled",
         "InsecureTrustManagerFactory": "tls-check-disabled",
+        "PromiscuousVerifier": "ssh-host-unchecked",
     },
     passing=words(
         "trim strip toLowerCase toUpperCase toString valueOf format formatted concat join "
@@ -114,7 +178,8 @@ _SPEC = Spec(
     ) | {
         f"new {name}" for name in (
             "String", "StringBuilder", "StringBuffer", "File", "URL", "URI",
-            "InputStreamReader", "BufferedReader", "ByteArrayInputStream", "Scanner")
+            "InputStreamReader", "BufferedReader", "StringReader",
+            "InputSource", "ByteArrayInputStream", "Scanner")
     },
     keeps_start=words("trim strip toString valueOf format formatted concat URL URI create "
                       "StringBuilder String append"),
@@ -127,6 +192,7 @@ _SPEC = Spec(
         "encode": HTML | URL | PATH | SQL | REDIRECT,
         "getFileName": PATH, "getName": PATH, "getBaseName": PATH, "getExtension": PATH,
         "escapeSql": SQL,
+        **dict.fromkeys(words("filterEncode encodeForLDAP encodeForXPath encodeValue"), QUERY),
     },
     checking=words("matches equals equalsIgnoreCase contains containsKey startsWith endsWith "
                    "indexOf isDigits isNumeric isAlphanumeric find anyMatch noneMatch"),
@@ -152,6 +218,11 @@ class _JavaReader(BraceReader):
     syntax = Syntax(triple_quotes=True, has_generics=True)
     lambda_symbol = "->"
     is_typed_first = True
+    is_xml_safe = False
+
+    def find(self, text: str) -> list[tuple[int, str, bool]]:
+        self.is_xml_safe = _SAFE_XML.search(text) is not None
+        return super().find(text)
 
     def statement(self, tokens: Sequence[Token], index: int) -> int:
         if tokens[index].is_name("import", "package"):
@@ -208,6 +279,11 @@ class _JavaReader(BraceReader):
             "setSSLHostnameVerifier",
         ) and any(argument.accepts for argument in call.arguments):
             self.report("tls-check-disabled", start, SURE)
+        if not self.is_xml_safe and call.arguments and _READS_XML.search(call.value.path):
+            self.check(CODE, "xxe", start, call.arguments[0].flags)
+        if call.value.word == "quote" and call.value.path.endswith("Pattern.quote"):
+            value = Value(call.arguments[0].flags & ~REGEX if call.arguments else 0)
+            return value
         return None
 
 

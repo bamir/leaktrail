@@ -142,3 +142,114 @@ fix = [
   "Check where the text comes from.",
   "Replace eval with ordinary code, such as a function, a dictionary of choices or ast.literal_eval.",
 ]
+
+[[rules]]
+id = "py-ldap-injection"
+name = "Directory search built from user input"
+severity = "high"
+description = "A visitor can change this LDAP search, and could sign in as someone else or read other people's records."
+fix = [
+  "Pass each value through ldap.filter.escape_filter_chars, or escape_filter_chars in ldap3.",
+  "Accept only the characters that the value needs, such as letters and digits in a user name.",
+]
+
+[[rules]]
+id = "py-xpath-injection"
+name = "XML search built from user input"
+severity = "high"
+description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
+fix = [
+  "Use a variable in the search and pass the value separately, such as tree.xpath('//user[@id=$id]', id=value).",
+]
+
+[[rules]]
+id = "py-regex-injection"
+name = "Search pattern built from user input"
+severity = "medium"
+description = "A visitor can choose this regular expression. A crafted one can keep the server busy for a very long time."
+fix = [
+  "Pass the value through re.escape, or use an ordinary text search such as value in text.",
+]
+
+[[rules]]
+id = "py-cors-any-site"
+name = "Every other site allowed to read responses"
+severity = "medium"
+description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
+fix = [
+  "Keep a list of the sites that need access, and send the header only when the Origin is on it.",
+  "If the data is public, send * instead, and do not allow credentials.",
+]
+
+[[rules]]
+id = "py-weak-encryption"
+name = "Weak encryption"
+severity = "medium"
+description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
+fix = [
+  "Use Fernet or AESGCM from the cryptography package.",
+  "Encrypt stored data again, because the old copy is still weak.",
+]
+
+[[rules]]
+id = "py-old-tls"
+name = "Old and unsafe version of TLS allowed"
+severity = "medium"
+description = "SSL and TLS before version 1.2 have known weaknesses, so someone on the network may be able to read or change the traffic."
+fix = [
+  "Use ssl.create_default_context(), and set minimum_version to ssl.TLSVersion.TLSv1_2 or later.",
+]
+
+[[rules]]
+id = "py-jwt-not-verified"
+name = "Sign-in token accepted without a check"
+severity = "high"
+description = "A token whose signature is not checked can be made by anyone, so a visitor could sign in as someone else."
+fix = [
+  "Remove the option that turns off the check, and pass the key and algorithms=[...] to jwt.decode.",
+]
+
+[[rules]]
+id = "py-ssh-host-unchecked"
+name = "SSH server accepted without a check"
+severity = "medium"
+description = "The program does not check which server it reached, so someone on the network could pose as the server and read or change everything sent."
+fix = [
+  "Use load_system_host_keys() with RejectPolicy, and add the server's key to known_hosts.",
+]
+
+[[rules]]
+id = "py-insecure-cookie"
+name = "Cookie with a protection turned off"
+severity = "low"
+description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
+fix = [
+  "Set httponly=True and secure=True, unless a script on the page has to read this cookie.",
+]
+
+[[rules]]
+id = "py-csrf-disabled"
+name = "Protection against forged requests turned off"
+severity = "medium"
+description = "Another site could make a signed-in visitor's browser send requests here. This is only safe if sign-in does not use cookies."
+fix = [
+  "Remove csrf_exempt, or check for yourself who sent the request, such as with a signature on a webhook.",
+]
+
+[[rules]]
+id = "py-xxe"
+name = "XML reader that can load outside files"
+severity = "high"
+description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."
+fix = [
+  "Remove resolve_entities=True and set resolve_entities=False, or use defusedxml.",
+]
+
+[[rules]]
+id = "py-unsafe-archive"
+name = "Archive unpacked without checking its paths"
+severity = "medium"
+description = "Before Python 3.14, a crafted archive could write files outside the folder. This matters if the archive comes from someone else."
+fix = [
+  "Pass filter='data' to extractall.",
+]

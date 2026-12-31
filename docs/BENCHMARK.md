@@ -69,6 +69,14 @@ They reported 43 lines, 18 with high and 25 with low confidence. Not all were re
 - 3 are tokens made with predictable random numbers. They only tell requests in the browser apart, so they are false alarms.
 - 1 sends a password to an outside service as a SHA-1 hash.
 
+**Later checks.** The checks added afterwards, such as `cors-any-site` and `weak-encryption`, were run on the current code of Django, Ansible, LangChain, the Python SDK of Sentry, n8n and webpack, with their tests: 39,280 files, though n8n and webpack were not complete. They reported 56 lines, 54 with low confidence.
+
+- 49 are places where Django code turns off the protection against forged requests, mostly in tests.
+- 5 are cookies that scripts can read, and 1 allows TLS 1.1. All 6 are in tests.
+- 1 is in n8n, which allows whichever site asks to read its responses.
+
+They were not run on real projects in PHP, Java, C# or Go, only on examples. The findings of the older checks on Django, Ansible, Sentry and n8n did not change.
+
 **What they miss.** Practice projects with weaknesses on purpose show the main limit. In NodeGoat, DVNA, Juice Shop and the Docker labs of PyGoat, LeakTrail found many of the weaknesses that stay inside one function, such as `eval` of a form field and SQL built from a login. In GoVWA it found only one, because that project passes user input to other functions before using it.
 
 False alarms that this test led to fixing include `StreamReader` reading the body of a request, a page address that was only changed and not replaced, and values cleaned by a class such as `HTMLFilter`.

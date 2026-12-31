@@ -90,9 +90,84 @@ RISKY = {
         ' return "a" + random.nextInt(); } }',
         "class A { void a() { this.resetToken = RandomStringUtils.randomAlphanumeric(20); } }",
     ],
+    "regex-injection": [
+        servlet('if (name.matches(req.getParameter("q"))) { }'),
+        servlet('Pattern p = Pattern.compile(req.getParameter("a"));'),
+    ],
+    "ldap-injection": [
+        servlet('ctx.search("ou=a", "(uid=" + req.getParameter("u") + ")", controls);'),
+    ],
+    "xpath-injection": [
+        servlet('xpath.evaluate("//user[name=\'" + req.getParameter("n") + "\']", doc);'),
+    ],
+    "jndi-injection": [
+        servlet('Object o = new InitialContext().lookup(req.getParameter("n"));'),
+        servlet('Context ctx = new InitialContext();\nctx.lookup(req.getParameter("n"));'),
+    ],
+    "template-injection": [
+        servlet('Velocity.evaluate(context, writer, "a", req.getParameter("t"));'),
+        servlet('Template t = new Template("a", new'
+         ' StringReader(req.getParameter("t")), config);'),
+    ],
+    "cors-any-site": [
+        servlet('resp.setHeader("Access-Control-Allow-Origin", req.getHeader("Origin"));'),
+    ],
+    "weak-encryption": [
+        ('class A { void a() { Cipher c ='
+         ' Cipher.getInstance("DES/CBC/PKCS5Padding"); } }'),
+        'class A { void a() { Cipher c = Cipher.getInstance("AES"); } }',
+        ('class A { void a() { Cipher c ='
+         ' Cipher.getInstance("AES/ECB/PKCS5Padding"); } }'),
+    ],
+    "old-tls": [
+        'class A { void a() { SSLContext c = SSLContext.getInstance("TLSv1"); } }',
+    ],
+    "jwt-not-verified": [
+        'class A { void a() { JWT.require(Algorithm.none()).build(); } }',
+        'class A { void a(String t) { parser.parseClaimsJwt(t); } }',
+    ],
+    "ssh-host-unchecked": [
+        'class A { void a() { session.setConfig("StrictHostKeyChecking", "no"); } }',
+        'class A { void a() { ssh.addHostKeyVerifier(new PromiscuousVerifier()); } }',
+    ],
+    "insecure-cookie": [
+        'class A { void a(Cookie c) { c.setHttpOnly(false); } }',
+    ],
+    "csrf-disabled": [
+        'class A { void a(HttpSecurity http) { http.csrf().disable(); } }',
+        'class A { void a(HttpSecurity http) { http.csrf(c -> c.disable()); } }',
+        ('class A { void a(HttpSecurity http) {'
+         ' http.csrf(AbstractHttpConfigurer::disable); } }'),
+    ],
+    "xxe": [
+        servlet('DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();\n'
+         'f.newDocumentBuilder().parse(req.getInputStream());'),
+    ],
 }
 
 SAFE = [
+    servlet('if (encoder.matches(req.getParameter("p"), user.getPassword())) { }'),
+    servlet('Pattern p = Pattern.compile(Pattern.quote(req.getParameter("a")));'),
+    servlet('Pattern.compile("^a+$").matcher(req.getParameter("a"));'),
+    servlet('ctx.search("ou=a", "(uid={0})", new Object[] {"a"}, controls);'),
+    servlet('index.search("a", req.getParameter("u"));'),
+    servlet('table.lookup(req.getParameter("n"));'),
+    servlet('resp.setHeader("Access-Control-Allow-Origin", "https://example.com");'),
+    servlet('String o = req.getHeader("Origin");\n'
+         'if (ALLOWED.contains(o)) {'
+         ' resp.setHeader("Access-Control-Allow-Origin", o); }'),
+    'class A { void a() { Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); } }',
+    ('class A { void a() {'
+         ' Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding"); } }'),
+    'class A { void a() { SSLContext c = SSLContext.getInstance("TLSv1.2"); } }',
+    'class A { void a() { session.setConfig("StrictHostKeyChecking", "yes"); } }',
+    'class A { void a(Cookie c) { c.setHttpOnly(true); c.setSecure(true); } }',
+    ('class A { void a(HttpSecurity http) { http.csrf(c ->'
+         ' c.ignoringRequestMatchers("/a")); button.disable(); } }'),
+    servlet('DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();\n'
+         'f.setFeature("http://apache.org/xml/features/disallow-doctype-decl'
+         '", true);\n'
+         'f.newDocumentBuilder().parse(req.getInputStream());'),
     servlet('resp.getWriter().println("<p>" + HTMLFilter.filter(req.getParameter("a")));'),
     servlet('PreparedStatement ps = conn.prepareStatement("SELECT * FROM a WHERE b = ?");\n'
             'ps.setString(1, req.getParameter("b"));\nps.executeQuery();'),

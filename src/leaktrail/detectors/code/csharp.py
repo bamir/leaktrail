@@ -4,9 +4,9 @@ from collections.abc import Sequence
 
 from leaktrail.detectors.code.braces import BraceReader
 from leaktrail.detectors.code.engine import (
-    CODE, HTML, HTML_TEXT, INPUT, NUMBERS, PASSWORD, PATH, RANDOM, REDIRECT, SHELL,
-    SQL, STRONG_RANDOM, URL, Call, Scope, Setting, Sink, Spec, Value, by_word, find_symbol,
-    is_query, split, words,
+    ANY, CODE, HTML, HTML_TEXT, INPUT, NUMBERS, PASSWORD, PATH, QUERY, RANDOM, REDIRECT,
+    REGEX, SHELL, SQL, STRONG_RANDOM, SURE, URL, Call, Risk, Scope, Setting, Sink, Spec,
+    Value, allows_origin, by_word, find_symbol, is_query, split, words,
 )
 from leaktrail.detectors.code.language import Language
 from leaktrail.detectors.code.lexer import NAME, Syntax, Token
@@ -30,6 +30,10 @@ def _is_file_name(call: Call) -> bool:
 
 def _has_tag(call: Call) -> bool:
     return bool(call.arguments and call.arguments[0].flags & HTML_TEXT)
+
+
+def _is_reflected(call: Call) -> bool:
+    return bool(call.arguments[0].flags & SURE)
 
 
 _UNSAFE_LOADERS = words(
@@ -98,6 +102,26 @@ _SINKS = by_word([
       for name in words("MD5 SHA1 SHA256 SHA384 SHA512")
       for maker in (f"{name}.Create()", f"new {name}Managed()",
                     f"new {name}CryptoServiceProvider()")),
+    Sink("new Regex", REGEX, "regex-injection"),
+    *(Sink(f"Regex.{name}", REGEX, "regex-injection", 1)
+      for name in words("IsMatch Match Matches Replace Split")),
+    Sink("new DirectorySearcher", QUERY, "ldap-injection", ANY),
+    Sink("new SearchRequest", QUERY, "ldap-injection", 1),
+    *(Sink(f"*.{name}", QUERY, "xpath-injection")
+      for name in words("SelectNodes SelectSingleNode XPathSelectElement XPathSelectElements "
+                        "XPathEvaluate")),
+    *(Sink(f"*.Headers.{name}", URL, "cors-any-site", 1, when=allows_origin)
+      for name in words("Add Append")),
+    Sink("@response.AddHeader", URL, "cors-any-site", 1, when=allows_origin),
+])
+
+_OLD_VERSIONS = ("ssl2", "ssl3", "tls", "tls11")
+_RISKS = by_word([
+    *(Risk(f"{name}.Create", "weak-encryption") for name in words("DES TripleDES RC2")),
+    *(Risk(f"new {name}CryptoServiceProvider", "weak-encryption")
+      for name in words("DES TripleDES RC2")),
+    Risk("*.SetIsOriginAllowed", "cors-any-site", lambda call: any(
+        argument.accepts for argument in call.arguments)),
 ])
 
 _SPEC = Spec(
@@ -127,7 +151,13 @@ _SPEC = Spec(
     assigned=by_word([
         Sink("*.CommandText", SQL, "sql-injection"),
         Sink("*.Arguments", SHELL, "command-injection", when=lambda call: None),
+        # A list on the screen can have a filter too.
+        Sink("new DirectorySearcher().Filter", QUERY, "ldap-injection"),
+        Sink("*earcher.Filter", QUERY, "ldap-injection"),
+        Sink("*.Access-Control-Allow-Origin", URL, "cors-any-site", when=_is_reflected),
     ]),
+    risks=_RISKS,
+    suspect_names={"IgnoreAntiforgeryToken": "csrf-disabled"},
     risky_names={
         "DangerousAcceptAnyServerCertificateValidator": "tls-check-disabled",
     },
@@ -137,6 +167,14 @@ _SPEC = Spec(
              "RemoteCertificateValidationCallback"),
             Setting("tls-check-disabled", ("accepts",))),
         "TrustServerCertificate": Setting("tls-check-disabled", ("true",), is_sure=False),
+        "Mode": Setting("weak-encryption", ("ciphermode.ecb",)),
+        "SecurityProtocol": Setting(
+            "old-tls", tuple(f"securityprotocoltype.{name}" for name in _OLD_VERSIONS)),
+        "SslProtocols": Setting(
+            "old-tls", tuple(f"sslprotocols.{name}" for name in _OLD_VERSIONS)),
+        "XmlResolver": Setting("xxe", ("new xmlurlresolver()",), is_sure=False),
+        "RequireSignedTokens": Setting("jwt-not-verified", ("false",)),
+        "HttpOnly": Setting("insecure-cookie", ("false",), is_sure=False),
         "TypeNameHandling": Setting(
             "unsafe-deserialization",
             ("typenamehandling.all", "typenamehandling.auto", "typenamehandling.objects",
@@ -159,7 +197,8 @@ _SPEC = Spec(
                         HTML | URL | PATH | SQL | REDIRECT),
         "Serialize": HTML, "SerializeObject": HTML,
         "GetFileName": PATH, "GetFileNameWithoutExtension": PATH, "GetExtension": PATH,
-        "QuoteIdentifier": SQL,
+        "QuoteIdentifier": SQL, "Escape": REGEX, "LdapFilterEncode": QUERY,
+        "FilterEncode": QUERY,
     },
     checking=words("IsMatch Contains ContainsKey StartsWith EndsWith Equals IndexOf "
                    "TryParse IsLocalUrl IsWellFormedUriString Any All TryGetValue"),
@@ -206,10 +245,19 @@ class _CSharpReader(BraceReader):
             token.kind == NAME and token.value.endswith(("Controller", "ControllerBase"))
             for token in before
         )
+        self._attributes(before)
         super().class_body(before, group)
         self.is_controller = outer
 
+    def _attributes(self, before: Sequence[Token]) -> None:
+        for token in before:
+            if token.is_group("["):
+                for part in token.parts:
+                    if part.kind == NAME:
+                        self._risky_name(part)
+
     def gets_input(self, before: Sequence[Token], scope: Scope) -> bool:
+        self._attributes(before)
         names = {token.value for token in before if token.kind == NAME}
         for token in before:
             if token.is_group("["):

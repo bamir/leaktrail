@@ -136,6 +136,8 @@ To add a language, write such a file and its rules, and add it to `LANGUAGES` in
 - The code is read from top to bottom, so loops and branches are only approximated.
 - Data from the database is not treated as user input, so stored attacks are missed.
 - In the languages other than PHP, functions, types and frameworks that LeakTrail does not know are not followed. Parameters count as user input only where the framework makes that clear, as with `@RequestParam` in Spring or the public actions of an ASP.NET controller.
+- Settings are reported where they are written. LeakTrail does not know whether a cookie keeps someone signed in, or whether a form without protection matters, so these findings often have low confidence.
+- Regular expressions from user input are not reported in Go, because its engine cannot hang on them.
 - Templates in files of their own, such as Razor, Vue and JSP, are not read.
 - In PHP, code after the short opening tag `<?` is not read. `<?php` and `<?=` are.
 - `json_encode` output is reported with low confidence unless the same file sends a JSON header first, the output is inside a `<script>` tag, or `JSON_HEX_TAG` is used. A header sent from another file is not seen. Inside a `<script>` tag, the option `JSON_UNESCAPED_SLASHES` makes the output unsafe, and this is missed.

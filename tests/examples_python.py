@@ -102,9 +102,84 @@ RISKY = {
         'eval(expr)',
         "exec(compile(source, f, 'exec'), g)",
     ],
+    "regex-injection": [
+        "re.search(request.args['a'], text)",
+        "pattern = re.compile('^' + request.GET['a'])",
+    ],
+    "ldap-injection": [
+        "conn.search_s(base, ldap.SCOPE_SUBTREE, '(uid=' + request.form['u'] + ')')",
+        'ldap_conn.search(\'dc=a\', f"(uid={request.args[\'u\']})")',
+        "conn.search(search_base=b, search_filter='(uid=%s)' % request.form['u'])",
+    ],
+    "xpath-injection": [
+        'tree.xpath("//user[name=\'" + request.args[\'n\'] + "\']")',
+    ],
+    "cors-any-site": [
+        ("response.headers['Access-Control-Allow-Origin'] ="
+         " request.headers.get('Origin')"),
+        ("origin = request.headers['Origin']\n"
+         "resp.headers.add('Access-Control-Allow-Origin', origin)"),
+    ],
+    "weak-encryption": [
+        'c = DES.new(key, DES.MODE_CBC, iv)',
+        'c = AES.new(key, AES.MODE_ECB)',
+        'c = Cipher(algorithms.AES(key), modes.ECB())',
+        'c = ARC4.new(key)',
+    ],
+    "unsafe-archive": [
+        'import tarfile\ntarfile.open(path).extractall(folder)',
+        'import tarfile\nwith tarfile.open(path) as t:\n    t.extractall(folder)',
+    ],
+    "ssh-host-unchecked": [
+        'client.set_missing_host_key_policy(paramiko.AutoAddPolicy())',
+    ],
+    "old-tls": [
+        'ctx = ssl.SSLContext(ssl.PROTOCOL_TLSv1)',
+        'ctx.minimum_version = ssl.TLSVersion.TLSv1',
+    ],
+    "csrf-disabled": [
+        ('from django.views.decorators.csrf import csrf_exempt\n'
+         '@csrf_exempt\n'
+         'def a(request):\n'
+         '    pass'),
+    ],
+    "jwt-not-verified": [
+        "jwt.decode(token, options={'verify_signature': False})",
+        'jwt.decode(token, key, verify=False)',
+    ],
+    "xxe": [
+        'parser = etree.XMLParser(resolve_entities=True)',
+    ],
+    "insecure-cookie": [
+        "response.set_cookie('session', value, httponly=False)",
+        'SESSION_COOKIE_HTTPONLY = False',
+    ],
 }
 
 SAFE = [
+    "re.search(re.escape(request.args['a']), text)",
+    "re.search('^a+$', request.args['a'])",
+    ("conn.search_s(base, 2, '(uid=' +"
+         " escape_filter_chars(request.form['u']) + ')')"),
+    "Book.search(q, request.args['a'])",
+    "tree.xpath('//user[@id=$id]', id=request.args['i'])",
+    "response.headers['Access-Control-Allow-Origin'] = '*'",
+    ("origin = request.headers.get('Origin')\n"
+         'if origin in ALLOWED:\n'
+         "    response.headers['Access-Control-Allow-Origin'] = origin"),
+    "response.headers['X-Name'] = request.headers.get('Origin')",
+    'c = AES.new(key, AES.MODE_GCM)',
+    'c = Cipher(algorithms.AES(key), modes.GCM(iv))',
+    ('import tarfile\n'
+         'with tarfile.open(path) as t:\n'
+         "    t.extractall(folder, filter='data')"),
+    'client.set_missing_host_key_policy(paramiko.RejectPolicy())',
+    'ctx.minimum_version = ssl.TLSVersion.TLSv1_2',
+    'from django.views.decorators.csrf import csrf_exempt',
+    "jwt.decode(token, key, algorithms=['HS256'])",
+    'jwt.decode(token, key, verify=True)',
+    'parser = etree.XMLParser(resolve_entities=False)',
+    "response.set_cookie('session', value, httponly=True, secure=True)",
     "HttpResponse('<p title=\"' + escape(request.GET['a']) + '\">x</p>')",
     "HttpResponse('<a href=\"/a?b=' + escape(request.GET['a']) + '\">x</a>')",
     "cur.execute('SELECT * FROM a WHERE b = %s', (request.args['b'],))",

@@ -1,12 +1,14 @@
 """Checks for JavaScript and TypeScript, including React."""
 
+import re
 from collections.abc import Sequence
 
 from leaktrail.detectors.code.braces import BraceReader
 from leaktrail.detectors.code.engine import (
-    BROWSER, CODE, FIXED_HOST, FIXED_PATH, HTML, HTML_TEXT, INPUT, PASSWORD, PATH, RANDOM,
-    RECEIVER, REDIRECT, SHELL, SQL, STRONG_RANDOM, SURE, URL, Call, Scope, Setting, Sink,
-    Spec, Value, by_word, find_symbol, is_query, split, words,
+    BROWSER, CODE, FIXED_HOST, FIXED_PATH, HTML, HTML_TEXT, INPUT, PASSWORD, PATH, QUERY,
+    RANDOM, RECEIVER, REDIRECT, REGEX, SHELL, SQL, STRONG_RANDOM, SURE, URL, Call, Risk,
+    Scope, Setting, Sink, Spec, Value, allows_origin, by_word, find_symbol, is_query, may_be,
+    split, words,
 )
 from leaktrail.detectors.code.language import Language
 from leaktrail.detectors.code.lexer import GROUP, NAME, STRING, SYMBOL, Syntax, Token
@@ -39,6 +41,21 @@ def _is_page(call: Call) -> bool | None:
 
 def _has_tag(call: Call) -> bool:
     return bool(call.arguments[0].flags & HTML_TEXT)
+
+
+_WEAK_CIPHER = re.compile(r"(?i)^(?:des[3x]?|rc2|rc4|bf|blowfish)\b|-ecb$")
+
+
+def _has_weak_cipher(call: Call) -> bool:
+    return bool(call.arguments and _WEAK_CIPHER.search(call.arguments[0].literal or ""))
+
+
+def _accepts_unsigned(call: Call) -> bool:
+    for options in call.arguments[1:]:
+        algorithms = options.keys.get("algorithms")
+        if algorithms and "none" in [text.lower() for text in algorithms.texts]:
+            return True
+    return False
 
 
 _FILES = words(
@@ -98,7 +115,32 @@ _SINKS = by_word([
     Sink("window.open", REDIRECT, "open-redirect"),
     Sink("crypto.createHash().update", PASSWORD, "weak-password-hash"),
     *(Sink(f"={name}", PASSWORD, "weak-password-hash") for name in words("md5 sha1 sha256")),
+    Sink("=new RegExp", REGEX, "regex-injection"),
+    Sink("=RegExp", REGEX, "regex-injection"),
+    *(Sink(path, CODE, "template-injection") for path in (
+        "ejs.render", "ejs.compile", "pug.render", "pug.compile", "handlebars.compile",
+        "Handlebars.compile", "nunjucks.renderString", "lodash.template", "_.template")),
+    *(Sink(f"xpath.{name}", QUERY, "xpath-injection") for name in words("select select1 evaluate")),
+    # Reading a token without checking it is fine, as long as it is checked later.
+    *(Sink(f"{name}.decode", CODE, "jwt-not-verified", when=may_be)
+      for name in ("jsonwebtoken", "jwt")),
+    *(Sink(f"@response.{name}", URL, "cors-any-site", 1, when=allows_origin)
+      for name in words("setHeader header set append")),
 ])
+
+_RISKS = by_word([
+    Risk("crypto.createCipheriv", "weak-encryption", _has_weak_cipher),
+    Risk("crypto.createCipher", "weak-encryption"),
+    *(Risk(f"CryptoJS.{name}.encrypt", "weak-encryption") for name in words("DES TripleDES RC4")),
+    Risk("jsonwebtoken.verify", "jwt-not-verified", _accepts_unsigned),
+    Risk("jwt.verify", "jwt-not-verified", _accepts_unsigned),
+])
+# Methods of MongoDB and Mongoose whose first argument chooses the records.
+_FINDERS = words(
+    "find findOne findOneAndUpdate findOneAndDelete findOneAndReplace updateOne updateMany "
+    "deleteOne deleteMany countDocuments"
+)
+_SENT_OBJECTS = ("@request.body.", "@request.query.")
 
 _ASSIGNED = by_word([
     Sink("*.innerHTML", HTML, "xss"),
@@ -107,6 +149,7 @@ _ASSIGNED = by_word([
     Sink("location.href", REDIRECT, "open-redirect"),
     Sink("=location", REDIRECT, "open-redirect"),
     Sink("=window.location", REDIRECT, "open-redirect"),
+    Sink("*.$where", CODE, "nosql-injection"),
 ])
 
 _SPEC = Spec(
@@ -153,11 +196,21 @@ _SPEC = Spec(
     },
     sinks=_SINKS,
     assigned=_ASSIGNED,
+    risks=_RISKS,
     settings={
         "rejectUnauthorized": Setting("tls-check-disabled", ("false", "0")),
         "strictSSL": Setting("tls-check-disabled", ("false",)),
         "insecureSkipTlsVerify": Setting("tls-check-disabled", ("true",)),
         "NODE_TLS_REJECT_UNAUTHORIZED": Setting("tls-check-disabled", ("0",)),
+        "mode": Setting("weak-encryption", ("cryptojs.mode.ecb",)),
+        "minVersion": Setting("old-tls", ("tlsv1", "tlsv1.1")),
+        "secureProtocol": Setting(
+            "old-tls", ("sslv2_method", "sslv3_method", "tlsv1_method", "tlsv1_1_method")),
+        "httpOnly": Setting("insecure-cookie", ("false",), is_sure=False),
+        "noent": Setting("xxe", ("true",), is_sure=False),
+        "nodeIntegration": Setting("electron-unsafe-window", ("true",)),
+        "contextIsolation": Setting("electron-unsafe-window", ("false",)),
+        "webSecurity": Setting("electron-unsafe-window", ("false",)),
     },
     passing=words(
         "trim trimStart trimEnd toLowerCase toUpperCase toString String concat join split "
@@ -177,6 +230,7 @@ _SPEC = Spec(
              "htmlEscape", "encode", "xss", "he", "stringify"), HTML),
         "escape": HTML | SQL, "escapeId": SQL, "escapeLiteral": SQL, "escapeIdentifier": SQL,
         "basename": PATH, "quote": SHELL,
+        **dict.fromkeys(words("escapeRegExp escapeRegex escapeStringRegexp"), REGEX),
     },
     checking=words(
         "test includes has startsWith endsWith indexOf hasOwnProperty isInteger isNaN "
@@ -356,6 +410,16 @@ class _JavaScriptReader(BraceReader):
             self.report("eval", start, 0)
         if path in ("promisify", "util.promisify") and first:
             return first
+        if call.value.word in _FINDERS and first and any(
+            value.path.startswith(_SENT_OBJECTS) and not value.path.endswith("()")
+            and value.flags & SURE for value in first.keys.values()
+        ):
+            self.report("nosql-injection", start, 0)
+        if path == "cors" and first and all(
+            first.keys[key].text == "true" if key in first.keys else False
+            for key in ("origin", "credentials")
+        ):
+            self.report("cors-any-site", start, SURE)
         if call.value.word in ("axios", "request", "ajax", "got") and first and first.keys:
             for key in ("url", "uri", "baseURL"):
                 if key in first.keys and path in ("axios", "request", "got", "axios.request"):

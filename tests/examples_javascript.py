@@ -73,9 +73,79 @@ RISKY = {
     "eval": [
         'eval(code)',
     ],
+    "regex-injection": [
+        "const re = new RegExp(req.query.a, 'i')",
+        "text.match(RegExp('^' + req.body.a))",
+    ],
+    "template-injection": [
+        'res.send(ejs.render(req.body.template, data))',
+        'const t = Handlebars.compile(req.query.t)',
+        'pug.render(`p ${req.query.a}`)',
+    ],
+    "xpath-injection": [
+        'xpath.select("//user[name=\'" + req.query.n + "\']", doc)',
+    ],
+    "jwt-not-verified": [
+        'const user = jwt.decode(req.headers.authorization)',
+        "jwt.verify(token, key, { algorithms: ['HS256', 'none'] })",
+    ],
+    "cors-any-site": [
+        "res.setHeader('Access-Control-Allow-Origin', req.headers.origin)",
+        "res.header('Access-Control-Allow-Origin', req.get('Origin'))",
+        'app.use(cors({ origin: true, credentials: true }))',
+    ],
+    "weak-encryption": [
+        "crypto.createCipheriv('des3', key, iv)",
+        ("const crypto = require('crypto');"
+         " crypto.createCipheriv('des-ede3-cbc', key, iv)"),
+        "import crypto from 'crypto'; crypto.createCipheriv('aes-256-ecb', key, null)",
+        "crypto.createCipher('aes-256-cbc', key)",
+        'CryptoJS.DES.encrypt(a, key)',
+        'CryptoJS.AES.encrypt(a, key, { mode: CryptoJS.mode.ECB })',
+    ],
+    "nosql-injection": [
+        "const {name, password} = req.body; User.findOne({name, password})",
+        'User.findOne({ name: req.body.name, password: req.body.password })',
+        "db.collection('a').deleteMany({ b: req.query.b })",
+        "User.find({ $where: 'this.a == ' + req.query.a })",
+    ],
+    "old-tls": [
+        "tls.connect({ minVersion: 'TLSv1' })",
+        "https.createServer({ secureProtocol: 'TLSv1_method' })",
+    ],
+    "insecure-cookie": [
+        "res.cookie('session', id, { httpOnly: false })",
+    ],
+    "xxe": [
+        'libxmljs.parseXml(text, { noent: true })',
+    ],
+    "electron-unsafe-window": [
+        'new BrowserWindow({ webPreferences: { nodeIntegration: true } })',
+        'new BrowserWindow({ webPreferences: { contextIsolation: false } })',
+    ],
 }
 
 SAFE = [
+    'const re = new RegExp(escapeRegExp(req.query.a))',
+    "new RegExp('^a+$').test(req.query.a)",
+    'ejs.render(template, { name: req.query.a })',
+    "jwt.verify(token, key, { algorithms: ['HS256'] })",
+    'decoder.decode(req.body)',
+    "res.setHeader('Access-Control-Allow-Origin', '*')",
+    ('const o = req.headers.origin; if (ALLOWED.includes(o)) {'
+         " res.setHeader('Access-Control-Allow-Origin', o) }"),
+    "app.use(cors({ origin: 'https://example.com', credentials: true }))",
+    'app.use(cors({ origin: true }))',
+    "crypto.createCipheriv('aes-256-gcm', key, iv)",
+    'CryptoJS.AES.encrypt(a, key)',
+    'User.findOne({ name: String(req.body.name) })',
+    'User.findOne({ _id: req.params.id })',
+    'User.findOne({ name: name })',
+    'items.find((i) => i.id === req.body.id)',
+    "tls.connect({ minVersion: 'TLSv1.2' })",
+    "res.cookie('session', id, { httpOnly: true })",
+    ('new BrowserWindow({ webPreferences: { nodeIntegration: false,'
+         ' contextIsolation: true } })'),
     "const u = new URL(location.href); u.searchParams.set('a', '1'); location.assign(u.href)",
     "res.send(`<p title=\"${escapeHtml(req.query.u)}\">x</p>`)",
     "db.query('SELECT * FROM a WHERE b = ' + mysql.escape(req.query.b))",

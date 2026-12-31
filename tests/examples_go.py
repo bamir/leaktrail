@@ -64,9 +64,52 @@ RISKY = {
         'package a\nimport "math/rand"\nfunc generateToken() string {\n'
         '\treturn strconv.Itoa(rand.Int())\n}',
     ],
+    "ldap-injection": [
+        handler('q := ldap.NewSearchRequest(base, 2, 0, 0, 0, false, "(uid=" +'
+         ' r.FormValue("u") + ")", nil, nil)'),
+    ],
+    "template-injection": [
+        handler('t, err := template.New("a").Parse(r.FormValue("t"))'),
+    ],
+    "cors-any-site": [
+        handler('w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))'),
+        handler('origin := r.Header.Get("Origin")\n'
+         'w.Header().Add("Access-Control-Allow-Origin", origin)'),
+    ],
+    "weak-encryption": [
+        'package a\nfunc a() {\n\tb, err := des.NewCipher(key)\n}',
+        'package a\nfunc a() {\n\tb, err := rc4.NewCipher(key)\n}',
+    ],
+    "jwt-not-verified": [
+        'package a\nfunc a() {\n\tt, _, err := parser.ParseUnverified(text, claims)\n}',
+    ],
+    "ssh-host-unchecked": [
+        ('package a\n'
+         'var c = &ssh.ClientConfig{HostKeyCallback: ssh.InsecureIgnoreHostKey()}'),
+    ],
+    "old-tls": [
+        'package a\nvar c = &tls.Config{MinVersion: tls.VersionTLS10}',
+    ],
+    "insecure-cookie": [
+        'package a\nvar c = http.Cookie{Name: "session", HttpOnly: false}',
+    ],
 }
 
 SAFE = [
+    handler('o := r.Header.Get("Origin")\nfor _, a := range allowed {\n\tif a == o {\n'
+            '\t\tw.Header().Set("Access-Control-Allow-Origin", o)\n\t}\n}'),
+    handler('q := ldap.NewSearchRequest(base, 2, 0, 0, 0, false, "(uid=" +'
+         ' ldap.EscapeFilter(r.FormValue("u")) + ")", nil, nil)'),
+    handler('t, err := template.New("a").Parse("<p>{{.}}</p>")\n'
+         't.Execute(w, r.FormValue("t"))'),
+    handler('w.Header().Set("Access-Control-Allow-Origin", "*")'),
+    handler('origin := r.Header.Get("Origin")\n'
+         'if allowed[origin] {\n'
+         '\tw.Header().Set("Access-Control-Allow-Origin", origin)\n'
+         '}'),
+    'package a\nfunc a() {\n\tb, err := aes.NewCipher(key)\n}',
+    'package a\nvar c = &tls.Config{MinVersion: tls.VersionTLS12}',
+    'package a\nvar c = &ssh.ClientConfig{HostKeyCallback: ssh.FixedHostKey(key)}',
     handler('db.Query("SELECT * FROM a WHERE id = ?", r.FormValue("id"))'),
     handler('db.QueryContext(ctx, "SELECT * FROM a WHERE id = $1", r.FormValue("id"))'),
     handler('id, err := strconv.Atoi(r.FormValue("id"))\n'
