@@ -27,7 +27,7 @@
 </p>
 
 > [!WARNING]
-> **Status: beta.** The features below work, but LeakTrail misses secrets. In our [benchmark](https://github.com/bamir/leaktrail/blob/main/docs/BENCHMARK.md) on labelled files from real projects, it found about a third of them, and it also reports some harmless values. Use it as one check among several, not as your only protection.
+> **Status: beta.** The features below work, but LeakTrail misses secrets. In our [benchmark](https://github.com/bamir/leaktrail/blob/main/docs/BENCHMARK.md) on labelled files from real projects, it found about a third of them, and it also reports some harmless values. Use it as one check among several, not as your only protection. Most scans take seconds or minutes, but a very large history can take more than an hour.
 
 ## Why
 
