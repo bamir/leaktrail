@@ -25,7 +25,7 @@ leaktrail scan path/to/repository
 - **Our own detection engine.** Do not call or bundle Gitleaks, TruffleHog, Betterleaks or similar. They may be used only as a benchmark, outside the package.
 - **Python 3.11 or later, standard library only at runtime.** Ask before adding a runtime dependency.
 - **Read each unique blob once** with `git rev-list --objects --all` and `git cat-file --batch`. Do not scan commit by commit.
-- **Start with about 25 well-known secret types**, plus lower-confidence detection of generic passwords.
+- **Rules for well-known secret types** (90 so far, listed in `docs/RULES.md`), plus lower-confidence detection of generic passwords.
 - **Vulnerability patterns run on current code only.** History is used to show who last changed the line, and when.
 - **Vulnerability patterns cover PHP, Python, JavaScript with TypeScript and React, Java, C# and Go.** PHP was first and has its own engine. The others share one in `src/leaktrail/detectors/code/`.
 - **Fix steps put revoking the secret first** and cleaning the history second.

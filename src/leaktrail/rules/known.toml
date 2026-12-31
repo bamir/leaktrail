@@ -369,6 +369,906 @@ fix = [
 ]
 
 [[rules]]
+id = "aws-bedrock-api-key"
+name = "Amazon Bedrock API key"
+pattern = '''(?<![A-Za-z0-9+/])(ABSK[A-Za-z0-9+/]{100,280}={0,2})(?![A-Za-z0-9+/=])'''
+keywords = ["absk"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new Bedrock API key in the AWS console.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check the CloudTrail logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "google-oauth-refresh-token"
+name = "Google OAuth refresh token"
+pattern = '''(?<![A-Za-z0-9/])(1//0[A-Za-z0-9_-]{40,200})(?![A-Za-z0-9_-])'''
+keywords = ["1//0"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Remove the app's access on the Google account's third-party connections page. The old token stops working.",
+  "Sign in again to get a new token, and update whatever used the old one.",
+  "Check the account's security activity for use you do not recognize.",
+]
+
+[[rules]]
+id = "azure-devops-token"
+name = "Azure DevOps personal access token"
+pattern = '''(?<![A-Za-z0-9])([A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4})(?![A-Za-z0-9_-])'''
+keywords = ["azdo"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new token in Azure DevOps with only the access it needs.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+  "Check the organization's audit log for use you do not recognize.",
+]
+
+[[rules]]
+id = "azure-shared-access-key"
+name = "Azure Service Bus, Event Hubs or IoT Hub key"
+pattern = '''(?i:SharedAccessKey)\s{0,5}=\s{0,5}([A-Za-z0-9+/]{43}=)(?![A-Za-z0-9+/=])'''
+keywords = ["sharedaccesskey"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Switch your application to the policy's second key.",
+  "Regenerate the leaked key in the Azure portal.",
+  "Check the resource's logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "atlassian-token"
+name = "Atlassian or Bitbucket token"
+pattern = '''(AT[AC]TT3[A-Za-z0-9_=-]{100,300}|(?<![A-Za-z0-9])ATBB[A-Za-z0-9]{32})(?![A-Za-z0-9_=-])'''
+keywords = ["atatt3", "atctt3", "atbb"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API token in the Atlassian account's security settings.",
+  "Update whatever used the old one.",
+  "Revoke the old token, or the old Bitbucket app password.",
+  "Check the audit log for use you do not recognize.",
+]
+
+[[rules]]
+id = "docker-token"
+name = "Docker Hub access token"
+pattern = '''(dckr_[po]at_[A-Za-z0-9_-]{27,50})(?![A-Za-z0-9_-])'''
+keywords = ["dckr_pat_", "dckr_oat_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new access token on Docker Hub with only the access it needs.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+  "Check your images for versions you did not push.",
+]
+
+[[rules]]
+id = "rubygems-api-key"
+name = "RubyGems API key"
+pattern = '''(rubygems_[0-9a-f]{48})(?![A-Za-z0-9_-])'''
+keywords = ["rubygems_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new API key on RubyGems.org, limited to what it needs.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check your gems for versions you did not publish.",
+]
+
+[[rules]]
+id = "nuget-api-key"
+name = "NuGet API key"
+pattern = '''(?<![A-Za-z0-9])(oy2[a-z0-9]{43})(?![A-Za-z0-9_-])'''
+keywords = ["oy2"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API key on NuGet.org, limited to the packages it needs.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check your packages for versions you did not publish.",
+]
+
+[[rules]]
+id = "crates-io-token"
+name = "crates.io API token"
+pattern = '''(?<![A-Za-z0-9])(cio(?=[A-Za-z]{0,31}[0-9])[A-Za-z0-9]{32})(?![A-Za-z0-9_-])'''
+keywords = ["cio"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.8
+fix = [
+  "Create a new API token on crates.io with only the access it needs.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+  "Check your crates for versions you did not publish.",
+]
+
+[[rules]]
+id = "jfrog-api-key"
+name = "JFrog Artifactory API key"
+pattern = '''(?<![A-Za-z0-9])(AKCp[A-Za-z0-9]{69})(?![A-Za-z0-9_-])'''
+keywords = ["akcp"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new token in the JFrog platform.",
+  "Update whatever used the old one.",
+  "Revoke the old API key in the user's profile.",
+  "Check the access logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "vault-token"
+name = "HashiCorp Vault token"
+pattern = '''(?<![A-Za-z0-9_.-])(hv[sbr]\.(?=[A-Za-z_-]{0,40}[0-9])[A-Za-z0-9_-]{24,300})(?![A-Za-z0-9_-])'''
+keywords = ["hvs.", "hvb.", "hvr."]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Sign in to Vault again, or create a new token with only the policies it needs.",
+  "Update whatever used the old one.",
+  "Revoke the old token with `vault token revoke`. A batch token cannot be revoked by itself, so revoke its parent or wait until it expires.",
+  "Check the Vault audit log for use you do not recognize.",
+]
+
+[[rules]]
+id = "terraform-token"
+name = "HCP Terraform API token"
+pattern = '''(?<![A-Za-z0-9])([A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,70})(?![A-Za-z0-9_=-])'''
+keywords = [".atlasv1."]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API token in HCP Terraform.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+  "Check the run history for use you do not recognize.",
+]
+
+[[rules]]
+id = "doppler-token"
+name = "Doppler token"
+pattern = '''(?<![A-Za-z0-9_.-])(dp\.(?:(?:pt|ct|sa|said|scim|audit)|st(?:\.[a-z0-9_-]{2,35})?)\.[A-Za-z0-9]{40,44})(?![A-Za-z0-9_-])'''
+keywords = ["dp.pt.", "dp.ct.", "dp.sa.", "dp.said.", "dp.scim.", "dp.audit.", "dp.st."]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new token in the Doppler dashboard.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+  "Check the activity log, and change the secrets that the token could read if you see use you do not recognize.",
+]
+
+[[rules]]
+id = "onepassword-service-account-token"
+name = "1Password service account token"
+pattern = '''(ops_eyJ[A-Za-z0-9+/_-]{200,2000}={0,2})(?![A-Za-z0-9+/_=-])'''
+keywords = ["ops_eyj"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Rotate the service account's token on 1Password.com.",
+  "Update whatever used the old one.",
+  "Make the old token expire at once.",
+  "Check the usage report, and change the passwords that the token could read if you see use you do not recognize.",
+]
+
+[[rules]]
+id = "age-secret-key"
+name = "age private key"
+pattern = '''(AGE-SECRET-KEY-1[AC-HJ-NP-Z02-9]{58})(?![A-Za-z0-9_-])'''
+keywords = ["age-secret-key-1"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key with `age-keygen`.",
+  "Encrypt the files again with the new public key.",
+  "Change every secret in the files that the old key can open, because old copies stay readable.",
+  "Delete the old key.",
+]
+
+[[rules]]
+id = "openshift-token"
+name = "OpenShift user token"
+pattern = '''(sha256~[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])'''
+keywords = ["sha256~"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Sign in again with `oc login` to get a new token.",
+  "Update whatever used the old one.",
+  "Delete the old token with `oc delete useroauthaccesstoken`.",
+  "Check the cluster's audit log for use you do not recognize.",
+]
+
+[[rules]]
+id = "heroku-api-key"
+name = "Heroku API key"
+pattern = '''(HRKU-(?:AA[A-Za-z0-9_-]{58}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))(?![A-Za-z0-9_-])'''
+keywords = ["hrku-"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Regenerate the API key in the Heroku account settings, or create a new authorization.",
+  "Update whatever used the old one.",
+  "Make sure the old key or authorization is revoked.",
+  "Check the app activity for use you do not recognize.",
+]
+
+[[rules]]
+id = "vercel-token"
+name = "Vercel token"
+pattern = '''(?<![A-Za-z0-9])(vc[pciark]_(?=[A-Za-z]{0,50}[0-9])[A-Za-z0-9]{24,100}|vercel_blob_rw_[A-Za-z0-9]{16}_[A-Za-z0-9]{24,40})(?![A-Za-z0-9_-])'''
+keywords = ["vcp_", "vci_", "vca_", "vcr_", "vck_", "vercel_blob_rw_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new token in the Vercel dashboard.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+  "Check the activity log for use you do not recognize.",
+]
+
+[[rules]]
+id = "netlify-token"
+name = "Netlify access token"
+pattern = '''(?<![A-Za-z0-9])(nfp_[A-Za-z0-9]{36})(?![A-Za-z0-9_-])'''
+keywords = ["nfp_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new personal access token in Netlify.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+  "Check the team's audit log for use you do not recognize.",
+]
+
+[[rules]]
+id = "fly-token"
+name = "Fly.io access token"
+pattern = '''(?<![A-Za-z0-9_])(fo1_[A-Za-z0-9_-]{43}|fm(?:1[ar]|2)_[A-Za-z0-9+/]{100,2000}={0,2})(?![A-Za-z0-9+/_=-])'''
+keywords = ["fo1_", "fm1a_", "fm1r_", "fm2_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new token with `fly tokens create`.",
+  "Update whatever used the old one.",
+  "Revoke the old token with `fly tokens revoke`.",
+]
+
+[[rules]]
+id = "supabase-key"
+name = "Supabase secret key or access token"
+pattern = '''(?<![A-Za-z0-9])(sb_secret_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{8}|sbp_(?:v0_)?[0-9a-f]{40})(?![A-Za-z0-9_-])'''
+keywords = ["sb_secret_", "sbp_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new secret key or access token in the Supabase dashboard.",
+  "Update whatever used the old one.",
+  "Delete the old one.",
+  "Check the project's logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "planetscale-token"
+name = "PlanetScale password or token"
+pattern = '''(pscale_(?:tkn|pw|oauth)_[A-Za-z0-9_.=-]{32,64})(?![A-Za-z0-9_.=-])'''
+keywords = ["pscale_tkn_", "pscale_pw_", "pscale_oauth_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new password or service token in PlanetScale.",
+  "Update whatever used the old one.",
+  "Delete the old one.",
+  "Check the audit log for use you do not recognize.",
+]
+
+[[rules]]
+id = "neon-api-key"
+name = "Neon API key"
+pattern = '''(?<![A-Za-z0-9])(napi_[a-z0-9]{64})(?![A-Za-z0-9_-])'''
+keywords = ["napi_"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API key in the Neon console.",
+  "Update whatever used the old one.",
+  "Revoke the old key.",
+]
+
+[[rules]]
+id = "databricks-token"
+name = "Databricks access token"
+pattern = '''(?<![A-Za-z0-9])(dapi[0-9a-f]{32}(?:-[0-9]{1,2})?)(?![A-Za-z0-9_-])'''
+keywords = ["dapi"]
+severity = "critical"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new token in the Databricks workspace.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+  "Check the audit logs for use you do not recognize.",
+]
+
+[[rules]]
+id = "pulumi-token"
+name = "Pulumi access token"
+pattern = '''(?<![A-Za-z0-9])(pul-[0-9a-f]{40})(?![A-Za-z0-9_-])'''
+keywords = ["pul-"]
+severity = "critical"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new access token in Pulumi Cloud.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+  "Check the audit log for use you do not recognize.",
+]
+
+[[rules]]
+id = "tailscale-key"
+name = "Tailscale key"
+pattern = '''(tskey-(?:auth|api|client|scim|webhook)-[A-Za-z0-9]{8,30}-[A-Za-z0-9]{15,60})(?![A-Za-z0-9_-])'''
+keywords = ["tskey-auth-", "tskey-api-", "tskey-client-", "tskey-scim-", "tskey-webhook-"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new key in the Tailscale admin console.",
+  "Update whatever used the old one.",
+  "Revoke the old key.",
+  "Check the list of machines for devices you do not recognize.",
+]
+
+[[rules]]
+id = "grafana-token"
+name = "Grafana token"
+pattern = '''(?<![A-Za-z0-9])(glsa_[A-Za-z0-9]{32}_[0-9a-fA-F]{8}|glc_eyJ[A-Za-z0-9+/]{40,600}={0,2})(?![A-Za-z0-9+/_=-])'''
+keywords = ["glsa_", "glc_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new token for the service account or access policy in Grafana.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+]
+
+[[rules]]
+id = "sentry-token"
+name = "Sentry auth token"
+pattern = '''(sntry(?:[uai]_[0-9a-f]{64}|[smc]_[A-Za-z0-9+/=]{20,600}_[A-Za-z0-9+/]{43}))(?![A-Za-z0-9+/_-])'''
+keywords = ["sntryu_", "sntrya_", "sntryi_", "sntrys_", "sntrym_", "sntryc_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new auth token in Sentry with only the access it needs.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+]
+
+[[rules]]
+id = "newrelic-user-key"
+name = "New Relic user key"
+pattern = '''(?<![A-Za-z0-9])(NRAK-[A-Z0-9]{27})(?![A-Za-z0-9_-])'''
+keywords = ["nrak-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new user key in New Relic.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+]
+
+[[rules]]
+id = "dynatrace-token"
+name = "Dynatrace token"
+pattern = '''(?<![A-Za-z0-9])(dt0[a-z][0-9]{2}\.[A-Z0-9]{8,24}\.[A-Z0-9]{64})(?![A-Za-z0-9_-])'''
+keywords = ["dt0"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new access token in Dynatrace with only the access it needs.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+]
+
+[[rules]]
+id = "sonarqube-token"
+name = "SonarQube token"
+pattern = '''(?<![A-Za-z0-9])(sq[apu]_[0-9a-f]{40})(?![A-Za-z0-9_-])'''
+keywords = ["sqa_", "sqp_", "squ_"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new token in SonarQube.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+]
+
+[[rules]]
+id = "buildkite-token"
+name = "Buildkite API token"
+pattern = '''(?<![A-Za-z0-9])(bkua_[0-9a-f]{40})(?![A-Za-z0-9_-])'''
+keywords = ["bkua_"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new API access token in Buildkite with only the access it needs.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+]
+
+[[rules]]
+id = "postman-api-key"
+name = "Postman API key"
+pattern = '''(PMAK-[0-9a-f]{24}-[0-9a-f]{34})(?![A-Za-z0-9_-])'''
+keywords = ["pmak-"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new API key in the Postman settings.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+]
+
+[[rules]]
+id = "groq-api-key"
+name = "Groq API key"
+pattern = '''(?<![A-Za-z0-9])(gsk_[A-Za-z0-9]{52})(?![A-Za-z0-9_-])'''
+keywords = ["gsk_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key in the Groq console.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check the usage page for use you do not recognize.",
+]
+
+[[rules]]
+id = "xai-api-key"
+name = "xAI API key"
+pattern = '''(?<![A-Za-z0-9])(xai-[A-Za-z0-9]{80})(?![A-Za-z0-9_-])'''
+keywords = ["xai-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key in the xAI console.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check the usage page for use you do not recognize.",
+]
+
+[[rules]]
+id = "perplexity-api-key"
+name = "Perplexity API key"
+pattern = '''(?<![A-Za-z0-9])(pplx-[A-Za-z0-9]{48})(?![A-Za-z0-9_-])'''
+keywords = ["pplx-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key in the Perplexity API settings.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check the usage page for use you do not recognize.",
+]
+
+[[rules]]
+id = "openrouter-api-key"
+name = "OpenRouter API key"
+pattern = '''(sk-or-v1-[0-9a-f]{64})(?![A-Za-z0-9_-])'''
+keywords = ["sk-or-v1-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new key in the OpenRouter settings.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check the activity page for use you do not recognize.",
+]
+
+[[rules]]
+id = "replicate-token"
+name = "Replicate API token"
+pattern = '''(?<![A-Za-z0-9])(r8_[A-Za-z0-9]{37})(?![A-Za-z0-9_-])'''
+keywords = ["r8_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API token in the Replicate settings.",
+  "Update whatever used the old one.",
+  "Disable the old token.",
+  "Check the usage page for use you do not recognize.",
+]
+
+[[rules]]
+id = "langsmith-api-key"
+name = "LangSmith API key"
+pattern = '''(lsv2_(?:pt|sk)_[0-9a-f]{32}_[0-9a-f]{10})(?![A-Za-z0-9_-])'''
+keywords = ["lsv2_pt_", "lsv2_sk_"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new API key in the LangSmith settings.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+]
+
+[[rules]]
+id = "pinecone-api-key"
+name = "Pinecone API key"
+pattern = '''(pcsk_[A-Za-z0-9]{4,8}_[A-Za-z0-9]{50,80})(?![A-Za-z0-9_-])'''
+keywords = ["pcsk_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API key in the Pinecone console.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+]
+
+[[rules]]
+id = "tavily-api-key"
+name = "Tavily API key"
+pattern = '''(tvly-(?:(?:dev|prod)-)?(?=[A-Za-z_-]{0,40}[0-9])[A-Za-z0-9_-]{30,64})(?![A-Za-z0-9_-])'''
+keywords = ["tvly-"]
+severity = "medium"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API key in the Tavily dashboard.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+]
+
+[[rules]]
+id = "square-token"
+name = "Square access token or secret"
+pattern = '''(sq0csp-[A-Za-z0-9_-]{43}|sq0atp-[A-Za-z0-9_-]{22}|(?:(?<=["'`=:])|(?<=: ))EAAA[A-Za-z0-9_-]{60})(?![A-Za-z0-9+/_=-])'''
+keywords = ["sq0csp-", "sq0atp-", "eaaa"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Replace the token or secret in the Square Developer Console.",
+  "Update whatever used the old one.",
+  "Make sure the old one no longer works.",
+  "Check your transactions for ones you do not recognize.",
+]
+
+[[rules]]
+id = "shippo-token"
+name = "Shippo live API token"
+pattern = '''(shippo_live_[0-9a-f]{40})(?![A-Za-z0-9_-])'''
+keywords = ["shippo_live_"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new live token in the Shippo API settings.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+]
+
+[[rules]]
+id = "facebook-access-token"
+name = "Facebook access token"
+pattern = '''(?:(?<=["'`=:])|(?<=: ))(EAA[A-Za-z0-9]{100,400})(?![A-Za-z0-9+/_=-])'''
+keywords = ["eaa"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.8
+fix = [
+  "Create a new access token in the Meta developer tools.",
+  "Update whatever used the old one.",
+  "Remove the app's access or reset the app secret, so that the old token stops working.",
+]
+
+[[rules]]
+id = "mailchimp-api-key"
+name = "Mailchimp API key"
+pattern = '''(?<![A-Za-z0-9])([0-9a-f]{32}-us[0-9]{1,2})(?![A-Za-z0-9_-])'''
+keywords = ["-us"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new API key in the Mailchimp account settings.",
+  "Update whatever used the old one.",
+  "Revoke the old key.",
+  "Check the campaigns for ones you did not send.",
+]
+
+[[rules]]
+id = "mailgun-api-key"
+name = "Mailgun API key"
+pattern = '''(?<![A-Za-z0-9_-])(key-[0-9a-f]{32})(?![A-Za-z0-9_-])'''
+keywords = ["key-"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new API key in the Mailgun dashboard.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check the sending logs for messages you do not recognize.",
+]
+
+[[rules]]
+id = "brevo-api-key"
+name = "Brevo API or SMTP key"
+pattern = '''(x(?:key|smtp)sib-[0-9a-f]{64}-[A-Za-z0-9]{16})(?![A-Za-z0-9_-])'''
+keywords = ["xkeysib-", "xsmtpsib-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new key in the Brevo settings.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check the sending logs for messages you do not recognize.",
+]
+
+[[rules]]
+id = "resend-api-key"
+name = "Resend API key"
+pattern = '''(?<![A-Za-z0-9])(re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24})(?![A-Za-z0-9_-])'''
+keywords = ["re_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API key in the Resend dashboard with only the access it needs.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+  "Check the sent emails for messages you do not recognize.",
+]
+
+[[rules]]
+id = "discord-bot-token"
+name = "Discord bot token"
+pattern = '''(?<![A-Za-z0-9_.-])([MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,38})(?![A-Za-z0-9_-])'''
+keywords = ["discord"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Reset the token on the Bot page of the Discord developer portal. The old token stops working at once.",
+  "Update your bot to use the new token.",
+  "Check your servers for messages and changes you do not recognize.",
+]
+
+[[rules]]
+id = "discord-webhook"
+name = "Discord webhook address"
+pattern = '''discord(?:app)?\.com/api/(?:v[0-9]{1,2}/)?webhooks/[0-9]{17,20}/([A-Za-z0-9_-]{60,80})(?![A-Za-z0-9_-])'''
+keywords = ["/webhooks/"]
+severity = "medium"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Delete the webhook in the channel's integration settings.",
+  "Create a new webhook.",
+  "Update your application to use the new address.",
+]
+
+[[rules]]
+id = "teams-webhook"
+name = "Microsoft Teams webhook address"
+pattern = '''\.webhook\.office\.com/webhookb2/[0-9a-f@-]{70,80}/IncomingWebhook/([0-9a-f]{32}/[0-9a-f-]{36})(?![0-9a-f-])'''
+keywords = [".webhook.office.com"]
+severity = "medium"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Remove the webhook in the Teams channel's settings.",
+  "Create a new webhook or workflow.",
+  "Update your application to use the new address.",
+]
+
+[[rules]]
+id = "notion-token"
+name = "Notion integration token"
+pattern = '''(?<![A-Za-z0-9])(ntn_[0-9]{9,13}[A-Za-z0-9]{30,40}|secret_[A-Za-z0-9]{43})(?![A-Za-z0-9_-])'''
+keywords = ["ntn_", "secret_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.8
+fix = [
+  "Refresh the secret in the integration's settings on Notion.",
+  "Update whatever used the old one.",
+  "Make sure the old secret no longer works.",
+]
+
+[[rules]]
+id = "airtable-token"
+name = "Airtable personal access token"
+pattern = '''(?<![A-Za-z0-9])(pat[A-Za-z0-9]{14}\.[0-9a-f]{64})(?![A-Za-z0-9_-])'''
+keywords = ["pat"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Create a new personal access token in Airtable with only the access it needs.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+]
+
+[[rules]]
+id = "asana-token"
+name = "Asana personal access token"
+pattern = '''(?<![A-Za-z0-9/])([012]/[0-9]{10,20}/[0-9]{10,20}:[0-9a-f]{32})(?![A-Za-z0-9_-])'''
+keywords = ["0/", "1/", "2/"]
+severity = "high"
+confidence = "high"
+min_entropy = 2.5
+fix = [
+  "Create a new personal access token in the Asana developer console.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+]
+
+[[rules]]
+id = "figma-token"
+name = "Figma access token"
+pattern = '''(?<![A-Za-z0-9])(figd_[A-Za-z0-9_-]{40})(?![A-Za-z0-9_-])'''
+keywords = ["figd_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new token in the Figma settings with only the access it needs.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+]
+
+[[rules]]
+id = "linear-token"
+name = "Linear API key or token"
+pattern = '''(lin_(?:api_[A-Za-z0-9]{40}|oauth_[A-Za-z0-9]{64}))(?![A-Za-z0-9_-])'''
+keywords = ["lin_api_", "lin_oauth_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new API key in the Linear settings.",
+  "Update whatever used the old one.",
+  "Revoke the old key.",
+]
+
+[[rules]]
+id = "hubspot-token"
+name = "HubSpot private app token"
+pattern = '''(?<![A-Za-z0-9])(pat-(?:na|eu|ap)[0-9]-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![A-Za-z0-9_-])'''
+keywords = ["pat-na", "pat-eu", "pat-ap"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.0
+fix = [
+  "Rotate the token on the private app's page in HubSpot.",
+  "Update whatever used the old one.",
+  "Make the old token expire at once.",
+]
+
+[[rules]]
+id = "dropbox-token"
+name = "Dropbox access token"
+pattern = '''(?<![A-Za-z0-9_.-])(sl\.(?:u\.)?[A-Za-z0-9_-]{120,1500})(?![A-Za-z0-9_-])'''
+keywords = ["sl."]
+severity = "high"
+confidence = "high"
+min_entropy = 3.8
+fix = [
+  "Create a new token in the Dropbox App Console.",
+  "Update whatever used the old one.",
+  "Disconnect the app from the Dropbox account, so that the old token stops working.",
+]
+
+[[rules]]
+id = "contentful-token"
+name = "Contentful personal access token"
+pattern = '''(CFPAT-[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])'''
+keywords = ["cfpat-"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new personal access token in Contentful.",
+  "Update whatever used the old one.",
+  "Revoke the old token.",
+]
+
+[[rules]]
+id = "posthog-api-key"
+name = "PostHog personal API key"
+pattern = '''(?<![A-Za-z0-9])(phx_[A-Za-z0-9]{40,60})(?![A-Za-z0-9_-])'''
+keywords = ["phx_"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new personal API key in PostHog with only the access it needs.",
+  "Update whatever used the old one.",
+  "Delete the old key.",
+]
+
+[[rules]]
+id = "mapbox-secret-token"
+name = "Mapbox secret token"
+pattern = '''(?<![A-Za-z0-9])(sk\.eyJ[A-Za-z0-9_-]{40,300}\.[A-Za-z0-9_-]{20,30})(?![A-Za-z0-9_-])'''
+keywords = ["sk.eyj"]
+severity = "high"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new secret token in the Mapbox account.",
+  "Update whatever used the old one.",
+  "Delete the old token.",
+]
+
+[[rules]]
+id = "private-key-base64"
+name = "Private key encoded in base64"
+pattern = '''(LS0tLS1CRUdJTi(?:BQUklWQVRFIEtFWS0tLS0t|BSU0EgUFJJVkFURSBLRVktLS0t|BFQyBQUklWQVRFIEtFWS0tLS0t|BEU0EgUFJJVkFURSBLRVktLS0t|BPUEVOU1NIIFBSSVZBVEUgS0VZLS0t|BFTkNSWVBURUQgUFJJVkFURSBLRVktLS0t|BQR1AgUFJJVkFURSBLRVkgQkxPQ0stLS0t)[A-Za-z0-9+/]{80,30000}={0,2})(?![A-Za-z0-9+/=])'''
+keywords = ["ls0tls1crudjti"]
+severity = "critical"
+confidence = "high"
+min_entropy = 3.5
+fix = [
+  "Create a new key pair.",
+  "Install the new public key everywhere the old one was trusted.",
+  "Remove the old public key, or revoke its certificate.",
+]
+
+[[rules]]
 id = "private-key"
 name = "Private key"
 pattern = '''-----BEGIN [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----((?:[^-]|-(?!----)){64,20000})-----END'''
