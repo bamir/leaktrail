@@ -1,6 +1,6 @@
 # Architecture
 
-All five steps are built, except that severity does not yet depend on where a secret was found. See step 4. Risky code and dependencies are checked by separate steps, described under [Risky code](#risky-code) and [Dependencies](#dependencies).
+All five steps are built. Risky code and dependencies are checked by separate steps, described under [Risky code](#risky-code) and [Dependencies](#dependencies).
 
 ## Overview
 
@@ -75,7 +75,15 @@ This step runs only when something was found.
 | Type of secret | A cloud admin key ranks above a low-access token | Built, set by each rule |
 | Confidence | A known format ranks above a generic match | Built, set by each rule |
 | Still present in the current code | Raises severity | Only listed first among findings of the same severity |
-| Located in tests or examples | Lowers severity, but is still reported | Planned |
+| Only in tests, documentation or examples | Lowers severity, but is still reported | Built, see below |
+
+**Tests, documentation and examples** are recognized by path, in `detectors/places.py`: folders such as `tests` and `docs`, and files such as `api_test.go` and `README.md`.
+
+- Rules for types that people often make up have a lower severity for these places, in `severity_in_tests`. They are likely passwords, passwords in addresses, JSON Web Tokens and private keys.
+- Keys of a known service keep their severity, because a real one in a test works just as well for an attacker. They are listed after the others of the same severity.
+- One place in an ordinary file or a message, even in the history, is enough to keep the full severity.
+- Risky code there goes down by one level.
+- The path can be misleading, so nothing is ever left out because of it.
 
 Fix steps always put revoking the secret first and cleaning the history second. The steps for revoking come from the rule. The HTML report adds the steps that are the same for every secret: taking it out of the code, and cleaning the history.
 

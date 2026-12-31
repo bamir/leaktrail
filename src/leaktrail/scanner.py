@@ -12,6 +12,7 @@ from leaktrail.dependencies import files, osv
 from leaktrail.detectors import Detector
 from leaktrail.detectors.code import language_of
 from leaktrail.detectors.code.language import Problem, TooDeep
+from leaktrail.detectors.places import is_test_or_docs
 from leaktrail.detectors.rules import SEVERITIES, Rule
 from leaktrail.findings import (
     CodeFinding, DependencyFinding, Finding, Vulnerability, mask,
@@ -209,11 +210,15 @@ def _code_findings(
         return []
     origins, is_complete = context.last_changes(repository, lines, redact)
     result.context_complete &= is_complete
+    in_tests = {path: is_test_or_docs(path.decode("utf-8", "replace")) for path in lines}
     findings = [
         CodeFinding(
             rule_id=problem.rule.id,
             name=problem.rule.name,
-            severity=problem.rule.severity,
+            severity=(
+                _one_lower(problem.rule.severity) if in_tests[path]
+                else problem.rule.severity
+            ),
             confidence=problem.confidence,
             path=redact(path.decode("utf-8", "replace")),
             line=problem.line,
@@ -221,6 +226,7 @@ def _code_findings(
             last_changed=origins.get((path, problem.line)),
             description=problem.rule.description,
             fix=problem.rule.fix,
+            in_tests=in_tests[path],
         )
         for object_id, found in problems.items()
         for path, problem in found
@@ -228,6 +234,7 @@ def _code_findings(
     findings.sort(
         key=lambda finding: (
             SEVERITIES.index(finding.severity),
+            finding.in_tests,
             finding.confidence == "low",
             finding.path,
             finding.line,
@@ -263,17 +270,27 @@ def _scan_item(
 def _finding(secret: _Secret, known: context.Context) -> Finding:
     introduced, locations = known.describe(secret.places)
     states = {location.still_present for location in locations}
+    # One place in ordinary code, or in a message, is enough to keep the severity.
+    in_tests = all(
+        location.kind == "file" and is_test_or_docs(location.path)
+        for location in locations
+    )
     return Finding(
         rule_id=secret.rule.id,
         name=secret.rule.name,
-        severity=secret.rule.severity,
+        severity=secret.rule.severity_for(in_tests),
         confidence=secret.rule.confidence,
         masked=secret.masked,
         still_present=True if True in states else None if None in states else False,
         introduced=introduced,
         locations=locations,
         fix=secret.rule.fix,
+        in_tests=in_tests,
     )
+
+
+def _one_lower(severity: str) -> str:
+    return SEVERITIES[min(SEVERITIES.index(severity) + 1, len(SEVERITIES) - 1)]
 
 
 def _rank(rule: Rule) -> tuple[int, bool]:
@@ -284,6 +301,7 @@ def _order(finding: Finding) -> tuple:
     first = finding.locations[0]
     return (
         SEVERITIES.index(finding.severity),
+        finding.in_tests,
         finding.still_present is False,
         first.path,
         first.object_id,

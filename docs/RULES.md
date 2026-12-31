@@ -53,6 +53,7 @@ fix = [
 | `keywords` | Yes | Plain text checked first, ignoring upper and lower case, so the slower pattern runs only when needed. A keyword at the start of the secret stays visible in reports, so it must never contain part of the secret itself |
 | `severity` | Yes | `critical`, `high`, `medium` or `low` |
 | `confidence` | Yes | `high` for known formats, `low` for generic matches |
+| `severity_in_tests` | No | Severity when the secret is only in tests, documentation or examples. For types that people often make up |
 | `min_entropy` | No | Minimum randomness score for the captured value, in bits per character |
 | `fix` | Yes | Steps to make the leaked secret useless, in order |
 

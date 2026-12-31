@@ -61,6 +61,7 @@ RULE = Rule(
     pattern=_QUOTED,
     keywords=_KEYWORDS,
     severity="medium",
+    severity_in_tests="low",
     confidence="low",
     fix=(
         "Check whether the value is a real password or key.",

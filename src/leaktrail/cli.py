@@ -22,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="leaktrail",
         description="Find secrets and security weaknesses buried in git history.",
-        epilog="Early development: do not rely on it to protect a real project.",
+        epilog="Not released yet: it can miss secrets, so do not make it your only protection.",
     )
     parser.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"

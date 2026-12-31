@@ -43,6 +43,7 @@ class Finding:
     introduced: Origin | None
     locations: tuple[Location, ...]
     fix: tuple[str, ...]
+    in_tests: bool = False  # only found in tests, documentation or examples
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class CodeFinding:
     last_changed: Origin | None  # the commit that last changed the line
     description: str
     fix: tuple[str, ...]
+    in_tests: bool = False  # in tests, documentation or examples
 
 
 @dataclass(frozen=True)

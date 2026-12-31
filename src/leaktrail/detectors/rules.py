@@ -8,7 +8,7 @@ from importlib import resources
 SEVERITIES = ("critical", "high", "medium", "low")
 
 _REQUIRED = {"id", "name", "pattern", "keywords", "severity", "confidence", "fix"}
-_OPTIONAL = {"min_entropy"}
+_OPTIONAL = {"min_entropy", "severity_in_tests"}
 
 
 class RuleError(ValueError):
@@ -25,6 +25,11 @@ class Rule:
     confidence: str
     fix: tuple[str, ...]
     min_entropy: float = 0.0
+    # Used when a secret is only in tests or documentation. None changes nothing.
+    severity_in_tests: str | None = None
+
+    def severity_for(self, in_tests: bool) -> str:
+        return self.severity_in_tests or self.severity if in_tests else self.severity
 
 
 def load_rules() -> tuple[Rule, ...]:
@@ -47,7 +52,7 @@ def _parse(entry: dict) -> Rule:
         raise RuleError(f"{label}: missing {', '.join(sorted(missing))}")
     if unknown := entry.keys() - _REQUIRED - _OPTIONAL:
         raise RuleError(f"{label}: unknown field {', '.join(sorted(unknown))}")
-    if entry["severity"] not in SEVERITIES:
+    if not {entry["severity"], entry.get("severity_in_tests", "low")} <= set(SEVERITIES):
         raise RuleError(f"{label}: unknown severity")
     if entry["confidence"] not in ("high", "low"):
         raise RuleError(f"{label}: unknown confidence")
@@ -68,4 +73,5 @@ def _parse(entry: dict) -> Rule:
         confidence=entry["confidence"],
         fix=tuple(entry["fix"]),
         min_entropy=float(entry.get("min_entropy", 0.0)),
+        severity_in_tests=entry.get("severity_in_tests"),
     )
