@@ -30,6 +30,7 @@ leaktrail scan path/to/repository
 - **Vulnerability patterns cover PHP, Python, JavaScript with TypeScript and React, Java, C# and Go.** PHP was first and has its own engine. The others share one in `src/leaktrail/detectors/code/`.
 - **Fix steps put revoking the secret first** and cleaning the history second.
 - **The tool runs locally.** Anything that uses the network must be optional and off by default.
+- **The license is MIT.**
 
 ## Rules that always apply
 
@@ -46,7 +47,3 @@ leaktrail scan path/to/repository
 - For detection changes, test both a value that should match and a similar one that should not.
 - Update the docs when behavior changes. The README must not claim a feature works before it does.
 - This repository is public. Keep private notes and personal details out of it.
-
-## Still undecided
-
-- License. None has been chosen, so do not add one without asking.

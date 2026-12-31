@@ -6,7 +6,7 @@ Each milestone should be useful by itself. There are no fixed dates.
 
 - [x] Name, documentation and design
 - [x] Python package skeleton and tests
-- [ ] Choose a license
+- [x] Choose a license: MIT
 
 ## 1. History reader and secret detection
 

@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/status-early%20development-ad4300" alt="Status: early development">
   <img src="https://img.shields.io/badge/python-3.11%20or%20later-0b57c2" alt="Python 3.11 or later">
   <img src="https://img.shields.io/badge/runtime%20dependencies-none-1a7f37" alt="Runtime dependencies: none">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a7f37" alt="License: MIT"></a>
 </p>
 
 <p align="center">
@@ -189,4 +190,4 @@ For a machine-readable report, use `leaktrail scan --format json`. See the [JSON
 
 ## License
 
-No license has been chosen yet.
+LeakTrail is free to use, change and share under the [MIT license](LICENSE).

@@ -17,6 +17,8 @@ git checkout -b short-description
 - Update the documentation if users will notice the change.
 - Keep each pull request to one topic.
 
+Your contribution will be shared under the [MIT license](LICENSE).
+
 ## Rules that always apply
 
 - **Never commit a real secret**, even an expired one. See [testing a rule](docs/RULES.md#testing-a-rule) for how to create fake ones.
