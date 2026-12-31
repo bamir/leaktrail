@@ -547,3 +547,21 @@ def test_the_scan_does_not_run_a_package_manager(tmp_path, database, monkeypatch
     monkeypatch.setattr(subprocess.Popen, "__init__", record_start)
     scan(tmp_path, check_dependencies=True)
     assert started and all("git" in command[0].rpartition("\\")[2] for command in started)
+
+
+def test_a_newly_published_weakness_is_not_in_the_baseline(tmp_path, database):
+    from leaktrail import baseline
+
+    make_repo(tmp_path)
+    events = [{"introduced": "0"}]
+    database.records["a"] = [record("a", "npm", events, "CVE-1")]
+    known = baseline.render(scan(tmp_path, check_dependencies=True))
+    # The same weakness, now listed by another database as well.
+    database.records["a"].append(record("a", "npm", events, "GHSA-1", aliases=["CVE-1"]))
+    result = scan(tmp_path, check_dependencies=True)
+    baseline.hide_known(result, known)
+    assert (result.dependency_findings, result.baseline_hidden) == ([], 1)
+    database.records["a"].append(record("a", "npm", events, "GHSA-2"))
+    result = scan(tmp_path, check_dependencies=True)
+    baseline.hide_known(result, known)
+    assert len(result.dependency_findings) == 1

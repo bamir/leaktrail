@@ -49,7 +49,8 @@ Think before sharing this file.</p>
 </header>
 <main>
 {_overview(result)}
-{_body(result.findings, result.code_findings, result.dependency_findings)}
+{_body(result.findings, result.code_findings, result.dependency_findings,
+       result.baseline_hidden is not None)}
 </main>
 <script>{script}</script>
 </body>
@@ -87,13 +88,15 @@ def _body(
     findings: list[Finding],
     code: list[CodeFinding],
     dependencies: list[DependencyFinding],
+    has_baseline: bool,
 ) -> str:
     parts = []
+    new = "new " if has_baseline else ""
     if findings:
         parts.append(_START)
     else:
         parts.append(
-            "<p><strong>No secrets were found.</strong> LeakTrail can miss some, "
+            f"<p><strong>No {new}secrets were found.</strong> LeakTrail can miss some, "
             "so this does not prove that there are none.</p>"
         )
     if findings or code or dependencies:

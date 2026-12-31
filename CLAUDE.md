@@ -2,7 +2,7 @@
 
 A command line tool that finds secrets and security weaknesses in git history, shows where each came from, and explains how to fix it.
 
-**Status:** milestones 1 to 5 are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, and an optional check of dependencies. The next task is milestone 6 in `docs/ROADMAP.md`.
+**Status:** all six milestones are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, an optional check of dependencies, and prevention with a commit hook, a failing exit code and a baseline file. No next milestone has been chosen.
 
 ## Commands
 
@@ -29,6 +29,7 @@ leaktrail scan path/to/repository
 - **Vulnerability patterns run on current code only.** History is used to show who last changed the line, and when.
 - **Vulnerability patterns cover PHP, Python, JavaScript with TypeScript and React, Java, C# and Go.** PHP was first and has its own engine. The others share one in `src/leaktrail/detectors/code/`.
 - **Dependencies are looked up in OSV** only with `--check-dependencies`. OSV cannot compare WordPress versions, so LeakTrail does that itself.
+- **The baseline holds no hash of a secret.** It names file versions and lines instead.
 - **Fix steps put revoking the secret first** and cleaning the history second.
 - **The tool runs locally.** Anything that uses the network must be optional and off by default.
 
@@ -46,6 +47,7 @@ leaktrail scan path/to/repository
 - Add tests with every behavior change, and run `pytest` before committing.
 - For detection changes, test both a value that should match and a similar one that should not.
 - Update the docs when behavior changes. The README must not claim a feature works before it does.
+- Keep code samples in tests from looking like malware. Windows Defender blocked a test file with a one-line PHP `eval` of user input.
 - This repository is public. Keep private notes and personal details out of it.
 
 ## Still undecided

@@ -84,6 +84,11 @@ def summary(result: ScanResult) -> list[str]:
             f"Read {result.dependencies} dependencies with an exact version, "
             f"{len(result.dependency_findings)} of them with known weaknesses."
         )
+    if result.baseline_hidden is not None:
+        lines.append(
+            f"Left out {result.baseline_hidden} findings that are in the baseline. "
+            "The other numbers count only new ones."
+        )
     if stats.skipped_binary or stats.skipped_large:
         lines.append(
             f"Skipped {stats.skipped_binary} binary files and "

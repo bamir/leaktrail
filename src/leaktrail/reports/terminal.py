@@ -4,6 +4,7 @@ from leaktrail.findings import Location
 from leaktrail.reports import wording
 from leaktrail.reports.wording import escape as escape
 from leaktrail.scanner import ScanResult
+from leaktrail.staged import StagedResult
 
 _MAX_PLACES = 5
 _MAX_WEAKNESSES = 5
@@ -70,6 +71,33 @@ def render(result: ScanResult) -> str:
     if result.findings or result.code_findings or result.dependency_findings:
         lines += [
             "For steps to fix each one, add: --format html --output leaktrail-report.html",
+        ]
+    return "\n".join(lines)
+
+
+def render_staged(result: StagedResult) -> str:
+    lines = []
+    for finding in result.findings:
+        lines += [
+            f"{finding.severity.upper()}  {finding.name}  {finding.masked}",
+            f"  {wording.escape(finding.path)}:{finding.line}",
+            f"  rule: {finding.rule_id}, confidence: {finding.confidence}",
+            "",
+        ]
+    lines += [
+        f"WARNING: {wording.escape(path)} was not checked, because it is too large."
+        for path in result.skipped
+    ]
+    lines.append(
+        f"Checked {result.files} staged files, and found "
+        f"{len(result.findings)} new possible secrets."
+    )
+    if result.findings:
+        lines += [
+            "Take each secret out of the file, and load it from an environment variable "
+            "or a secret manager.",
+            "If it was ever pushed or shared, revoke it too.",
+            "If all of these are false alarms, commit with: git commit --no-verify",
         ]
     return "\n".join(lines)
 

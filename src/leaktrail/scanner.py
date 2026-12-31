@@ -36,6 +36,8 @@ class ScanResult:
     dependencies_unpinned: int = 0
     # False when a file could not be read, or OSV did not answer.
     dependencies_complete: bool = True
+    # Findings left out because a baseline lists them. None without a baseline.
+    baseline_hidden: int | None = None
     is_shallow: bool = False
     # False when git could not tell who added the secrets or what HEAD contains.
     context_complete: bool = True
