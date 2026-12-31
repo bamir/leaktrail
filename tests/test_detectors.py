@@ -1,3 +1,4 @@
+import base64
 import subprocess
 import time
 
@@ -128,11 +129,38 @@ def test_likely_password_is_found(name, text, secret):
         'password = get_password("db1")',
         "url = 'postgres://app:${DB_PASS_1}@db/app'",
         "url = 'postgres://app:password@localhost/app'",
+        "bypass = 'Tr0ub4dor-3'",
+        "password: required\n",
+        "password: newpassword\n",
+        "docker run -e DB_PASSWORD=$DB_PASSWORD1 mysql",
+        "docker run -e DB_PASSWORD=<password-1> mysql",
+        "tool --password=changeme --user=me",
+        "tool --password-file /run/secrets/db1",
+        "PWD=/home/user1/project",
+        "https://a.b/c?token=abc&x=1",
+        "Uses Bearer authentication-with-a-token",
+        "Authorization: Bearer ${ACCESS_TOKEN_1}",
+        "Basic authentication is required",
+        "Authorization: Basic " + base64.b64encode(b"no colon in this").decode(),
+        "Authorization: Basic " + base64.b64encode(b"user:password").decode(),
     ],
 )
 def test_false_alarm_is_filtered(text):
     assert found(text, "settings.py") == []
     assert found(text, "settings.yml") == []
+
+
+def test_password_in_a_basic_authorization_header_is_found():
+    value = base64.b64encode(b"ana:" + b"Tr0ub4" + b"dor&3").decode()
+    assert found(f'headers = {{"Authorization": "Basic {value}"}}') == [
+        ("basic-authorization", value)
+    ]
+
+
+def test_a_translated_label_is_not_a_password():
+    text = "password: Kennwortfeld\n"
+    assert found(text, "config/locales/de.yml") == []
+    assert found(text, "config/database.yml") == [("generic-secret", "Kennwort" + "feld")]
 
 
 def test_code_is_not_mistaken_for_an_unquoted_password():
@@ -177,7 +205,8 @@ def test_match_does_not_show_the_secret_when_printed():
         "sk-proj-", "sk-proj-" + "a" * 20 + "T3Blbk" + "FJ", "://a:", "a:AA", "1:AA",
         "secret_access_key=", "twilio_token=", "password", "password=", "password ",
         'password="', ";password=", "pypi-AgEIcHlwaS5vcmc", "a", " ", "-", "0",
-        "github_pat_", "GOCSPX-", "ghs_1_eyJ",
+        "github_pat_", "GOCSPX-", "ghs_1_eyJ", "Basic ", "Bearer ", "Basic YTph ",
+        "--password=", "-password ", "?token=a", "DB_PASS=", "pw", "consumer_key",
     ],
 )
 def test_crafted_text_does_not_hang(piece):

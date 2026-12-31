@@ -2,7 +2,7 @@
 
 The rules for known secret types are in [`src/leaktrail/rules/known.toml`](../src/leaktrail/rules/known.toml). When two rules match the same text, the first one in the file wins.
 
-Likely passwords are found by code instead of a rule, in `src/leaktrail/detectors/generic.py`.
+Likely passwords (`generic-secret`) and passwords in `Authorization` headers (`basic-authorization`) are found by code instead of a rule, in `src/leaktrail/detectors/generic.py`.
 
 ## Secret types
 
