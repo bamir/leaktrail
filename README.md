@@ -53,8 +53,8 @@ See the [roadmap](docs/ROADMAP.md) for the build order.
 ## How it works
 
 ```mermaid
-flowchart LR
-    A[("Git history")] --> B["Read each unique<br>file version once"]
+flowchart TB
+    A[("Git history")] --> B["Read each unique file version once"]
     B --> C["Look for secrets"]
     C --> D["Find who added each one,<br>when, and if it is still there"]
     P["Current PHP code"] --> Q["Look for<br>risky patterns"]
@@ -68,7 +68,7 @@ flowchart LR
 
 ## Principles
 
-| | |
+| Principle | What it means |
 |---|---|
 | 🏠 **Local first** | Your code stays on your computer. |
 | 🙈 **Never expose a secret again** | Output is masked, and raw values are never saved. |

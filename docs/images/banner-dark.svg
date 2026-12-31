@@ -1,11 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 200" role="img" aria-label="LeakTrail: find secrets buried in your git history">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 180" role="img" aria-label="LeakTrail">
   <g font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">
-    <text x="420" y="66" font-size="56" font-weight="700" fill="#e6e9ef">Leak<tspan fill="#ff7b8a">Trail</tspan></text>
-    <text x="420" y="102" font-size="20" fill="#a3acbd">Find secrets buried in your git history</text>
+    <text x="420" y="70" font-size="56" font-weight="700" fill="#e6e9ef">Leak<tspan fill="#ff7b8a">Trail</tspan></text>
   </g>
-  <path d="M60 150H780" stroke="#343c4a" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="120" cy="150" r="9" fill="#8ab8ff"/><circle cx="220" cy="150" r="9" fill="#8ab8ff"/><circle cx="320" cy="150" r="9" fill="#8ab8ff"/><circle cx="520" cy="150" r="9" fill="#8ab8ff"/><circle cx="620" cy="150" r="9" fill="#8ab8ff"/><circle cx="720" cy="150" r="9" fill="#8ab8ff"/>
-  <circle cx="420" cy="150" r="22" fill="#4a1f29"/>
-  <circle cx="420" cy="150" r="12" fill="#ff7b8a"/>
-  <path d="M420 178c-5 7-7 10-7 13a7 7 0 0 0 14 0c0-3-2-6-7-13z" fill="#ff7b8a"/>
+  <path d="M60 126H780" stroke="#343c4a" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="120" cy="126" r="9" fill="#8ab8ff"/><circle cx="220" cy="126" r="9" fill="#8ab8ff"/><circle cx="320" cy="126" r="9" fill="#8ab8ff"/><circle cx="520" cy="126" r="9" fill="#8ab8ff"/><circle cx="620" cy="126" r="9" fill="#8ab8ff"/><circle cx="720" cy="126" r="9" fill="#8ab8ff"/>
+  <circle cx="420" cy="126" r="22" fill="#4a1f29"/>
+  <circle cx="420" cy="126" r="12" fill="#ff7b8a"/>
+  <path d="M420 154c-5 7-7 10-7 13a7 7 0 0 0 14 0c0-3-2-6-7-13z" fill="#ff7b8a"/>
 </svg>
