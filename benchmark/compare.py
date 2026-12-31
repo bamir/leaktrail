@@ -6,6 +6,8 @@
 "scan" runs the named scanners (leaktrail, gitleaks, betterleaks) with their
 default settings, and saves where each one found something. The secrets are left
 out of those files. "labels" compares saved results with the labels of CredData.
+With --half, it uses only half of the projects: 0 is the half that was looked at
+while improving LeakTrail, and 1 is the half that was only measured.
 """
 
 import argparse
@@ -16,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -67,23 +70,26 @@ def scan(repository: Path, results: Path, programs: dict[str, str]) -> None:
             places = TOOLS[name](repository, program, Path(folder) / "report.json")
             seconds = time.perf_counter() - start
         (results / f"{name}.json").write_text(json.dumps(sorted(places)), "utf-8")
-        print(f"{name}: {len(places)} places in {seconds:.0f} s", flush=True)
+        print(f"{name}: {len(places)} places in {len({p[0] for p in places})} files, "
+              f"{seconds:.0f} s", flush=True)
 
 
-def load_labels(creddata: Path, files: set[str]) -> list[dict]:
+def load_labels(creddata: Path, files: set[str], half: int | None) -> list[dict]:
     labels = []
     for path in sorted((creddata / "meta").glob("*.csv")):
+        if half is not None and zlib.crc32(path.stem.encode()) % 2 != half:
+            continue
         with open(path, encoding="utf-8", newline="") as file:
             labels += [row for row in csv.DictReader(file) if row["FilePath"] in files]
     return labels
 
 
-def compare(creddata: Path, results: Path) -> None:
+def compare(creddata: Path, results: Path, half: int | None) -> None:
     files = set((results / "files.txt").read_text("utf-8").split("\n"))
     # Several labels can describe one place. A place with a real secret counts as real.
     truth: dict[Place, set[str]] = defaultdict(set)
     marks: dict[Place, set[str]] = defaultdict(set)
-    for row in load_labels(creddata, files):
+    for row in load_labels(creddata, files, half):
         place = row["FilePath"], int(row["LineStart"]), int(row["LineEnd"])
         marks[place].add(row["GroundTruth"])
         if row["GroundTruth"] == "T":
@@ -95,13 +101,15 @@ def compare(creddata: Path, results: Path) -> None:
             if "FXT".index(mark) >= "FXT".index(lines[path].get(line, "F")):
                 lines[path][line] = mark
     hits = {}
-    print(f"{len(truth)} places with a real secret, in {len(files)} files")
+    print(f"{len(truth)} places with a real secret, in {len(lines)} files with labels")
     for name in TOOLS:
         if not (results / f"{name}.json").exists():
             continue
         found = [tuple(p) for p in json.loads((results / f"{name}.json").read_text("utf-8"))]
         covered = defaultdict(set)
         kinds = Counter()
+        # Files without labels here belong to the other half, or have no labels.
+        found = [place for place in found if half is None or place[0] in lines]
         for path, first, last in found:
             here = {lines[path].get(line) for line in range(first, last + 1)}
             kinds[next((m for m in "TXF" if m in here), "none")] += 1
@@ -128,12 +136,13 @@ def main() -> None:
     labels = commands.add_parser("labels")
     labels.add_argument("creddata", type=Path)
     labels.add_argument("results", type=Path)
+    labels.add_argument("--half", type=int, choices=(0, 1))
     arguments = parser.parse_args()
     if arguments.command == "scan":
         programs = dict(tool.split("=", 1) for tool in arguments.tool)
         scan(arguments.repository, arguments.results, programs)
     else:
-        compare(arguments.creddata, arguments.results)
+        compare(arguments.creddata, arguments.results, arguments.half)
 
 
 if __name__ == "__main__":
