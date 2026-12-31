@@ -1,0 +1,115 @@
+# What LeakTrail says about each kind of risky C# code.
+# The checks themselves are in src/leaktrail/detectors/code/csharp.py. See docs/RULES.md.
+
+[[rules]]
+id = "cs-sql-injection"
+name = "SQL built from user input"
+severity = "critical"
+description = "A visitor can change this database query, and could read, change or delete data."
+fix = [
+  "Put a parameter in the query instead of the value, such as WHERE Id = @id.",
+  "Pass the value separately, with Parameters.Add or as an argument in Dapper. In Entity Framework, use FromSql or FromSqlInterpolated instead of FromSqlRaw.",
+  "Placeholders do not work for table and column names. Choose those from a fixed list in the code.",
+]
+
+[[rules]]
+id = "cs-code-injection"
+name = "User input run as code"
+severity = "critical"
+description = "A visitor can choose the code that runs here, and could take over the server."
+fix = [
+  "Do not run user input with CSharpScript.",
+  "If the visitor has to choose an action, look it up in a fixed list in the code.",
+]
+
+[[rules]]
+id = "cs-command-injection"
+name = "System command built from user input"
+severity = "critical"
+description = "A visitor can change which command runs here, and could take over the server."
+fix = [
+  "Use a .NET library instead of a system command if there is one.",
+  "Otherwise set ProcessStartInfo.FileName to a fixed program, and add each value to ArgumentList instead of Arguments. Do not start a shell.",
+  "Check that a value cannot start with - or /, so that it is not read as an option.",
+]
+
+[[rules]]
+id = "cs-unsafe-deserialization"
+name = "Data loaded in an unsafe way"
+severity = "high"
+description = "Whoever controls this data can choose which objects are created, which can lead to running code on the server."
+fix = [
+  "Use System.Text.Json, and read the data into a class that you chose.",
+  "Do not use BinaryFormatter, which Microsoft has removed because it cannot be made safe. In Json.NET, leave TypeNameHandling at None.",
+]
+
+[[rules]]
+id = "cs-path-traversal"
+name = "File path built from user input"
+severity = "high"
+description = "A visitor can use ../ to reach files outside the intended folder."
+fix = [
+  "Look the file up by an ID or in a fixed list, instead of using a name from the visitor.",
+  "If you need the name, pass it through Path.GetFileName to remove any folders.",
+  "Check that Path.GetFullPath of the result still starts with the intended folder. Path.Combine does not check this.",
+]
+
+[[rules]]
+id = "cs-ssrf"
+name = "Web request to an address from user input"
+severity = "high"
+description = "A visitor can make the server contact any address, including internal systems that they cannot reach."
+fix = [
+  "Choose the host from a fixed list in the code, and let the visitor supply only the remaining part.",
+  "Allow only https, and do not follow redirects to other hosts.",
+]
+
+[[rules]]
+id = "cs-xss"
+name = "User input shown without escaping"
+severity = "high"
+description = "A link to this page can carry a script that runs in the browser of whoever opens it."
+fix = [
+  "Print the value in a Razor page with @value, which escapes it. Do not use Html.Raw on user input.",
+  "If you build the page in code, pass the value through HtmlEncoder.Default.Encode.",
+]
+
+[[rules]]
+id = "cs-tls-check-disabled"
+name = "Certificate check turned off"
+severity = "high"
+description = "This connection accepts any certificate, so someone on the network can read and change what is sent."
+fix = [
+  "Remove the code that accepts every certificate, because checking them is the default.",
+  "If the check then fails, fix the cause: add the private certificate to the trusted certificates of the server.",
+]
+
+[[rules]]
+id = "cs-weak-password-hash"
+name = "Password stored with a fast hash"
+severity = "high"
+description = "Fast hashes such as MD5, SHA-1 and SHA-256 let an attacker who gets the database guess passwords very quickly."
+fix = [
+  "Use PasswordHasher from ASP.NET Core Identity, or Rfc2898DeriveBytes.Pbkdf2 with many rounds, to store passwords.",
+  "Replace each old hash when its user next logs in, because the old ones cannot be converted.",
+]
+
+[[rules]]
+id = "cs-open-redirect"
+name = "Redirect to an address from user input"
+severity = "medium"
+description = "A link to your site can send people to a fake one, which makes phishing more convincing."
+fix = [
+  "Use LocalRedirect, or check the address with Url.IsLocalUrl first.",
+  "For other sites, redirect only to addresses from a fixed list.",
+]
+
+[[rules]]
+id = "cs-weak-random"
+name = "Secret made with predictable random numbers"
+severity = "medium"
+description = "The results of Random can be predicted, so this value can be guessed."
+fix = [
+  "Use RandomNumberGenerator.GetBytes for tokens, and RandomNumberGenerator.GetInt32 for numbers.",
+  "Replace values that were made the old way and are still in use.",
+]

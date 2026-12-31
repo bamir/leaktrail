@@ -43,7 +43,7 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | JSON output | ✅&nbsp;Works |
 | HTML report with filters | ✅&nbsp;Works |
 | Fix steps for each type of secret | ✅&nbsp;Works |
-| Check the current PHP code for risky patterns, such as SQL built from user input | ✅&nbsp;Works |
+| Check the current code for risky patterns, such as SQL built from user input, in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go | ✅&nbsp;Works |
 | Check code in other languages | 🔜&nbsp;Planned |
 | Check dependencies for known vulnerabilities | 🔜&nbsp;Planned |
 | Block new secrets before they are committed | 🔜&nbsp;Planned |
@@ -57,7 +57,7 @@ flowchart TB
     A[("Git history")] --> B["Read each unique file version once"]
     B --> C["Look for secrets"]
     C --> D["Find who added each one,<br>when, and if it is still there"]
-    P["Current PHP code"] --> Q["Look for<br>risky patterns"]
+    P["Current code"] --> Q["Look for<br>risky patterns"]
     D --> R["Report<br>text, HTML or JSON,<br>secrets masked"]
     Q --> R
     classDef source fill:#0b57c2,stroke:#0b57c2,color:#ffffff
@@ -114,7 +114,7 @@ To see that version of the file, run `git show 3f2a9c81d0` in the repository.
 
 ### Risky code
 
-Risky code in the PHP files of the last commit is listed after the secrets:
+Risky code in the last commit is listed after the secrets:
 
 ```
 CRITICAL  SQL built from user input
@@ -163,7 +163,7 @@ For a machine-readable report, use `leaktrail scan --format json`. See the [JSON
 **What a scan can miss**
 
 - **Skipped files.** Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
-- **PHP weaknesses.** The PHP checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
+- **Weaknesses in code.** The code checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
 
 **Running the command**
 

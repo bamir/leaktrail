@@ -1,0 +1,144 @@
+# What LeakTrail says about each kind of risky Python code.
+# The checks themselves are in src/leaktrail/detectors/code/python.py. See docs/RULES.md.
+
+[[rules]]
+id = "py-sql-injection"
+name = "SQL built from user input"
+severity = "critical"
+description = "A visitor can change this database query, and could read, change or delete data."
+fix = [
+  "Put a placeholder in the query instead of the value, such as %s or ?. Which one depends on your database library.",
+  "Pass the values separately, as the second argument of execute. Do not put them in with an f-string, format or %.",
+  "Placeholders do not work for table and column names. Choose those from a fixed list in the code.",
+]
+
+[[rules]]
+id = "py-code-injection"
+name = "User input run as code"
+severity = "critical"
+description = "A visitor can choose the code that runs here, and could take over the server."
+fix = [
+  "Do not pass user input to eval or exec.",
+  "Use json.loads or ast.literal_eval to read data. If the visitor has to choose an action, look it up in a fixed list in the code.",
+]
+
+[[rules]]
+id = "py-command-injection"
+name = "System command built from user input"
+severity = "critical"
+description = "A visitor can change which command runs here, and could take over the server."
+fix = [
+  "Use a Python function or library instead of a system command if there is one.",
+  "Otherwise use subprocess.run with a list of arguments and without shell=True.",
+  "If you must build a command as text, pass every value through shlex.quote.",
+]
+
+[[rules]]
+id = "py-template-injection"
+name = "User input used as a page template"
+severity = "critical"
+description = "A visitor can put template code in this text, which can lead to running code on the server."
+fix = [
+  "Keep the template fixed, and pass the value to it as a variable: render_template_string(\"Hello {{ name }}\", name=name).",
+]
+
+[[rules]]
+id = "py-unsafe-deserialization"
+name = "Unsafe loading of user input"
+severity = "high"
+description = "A visitor can create objects of any class here, which can lead to running code on the server."
+fix = [
+  "Use json for data that passes through the browser.",
+  "For YAML, use yaml.safe_load.",
+]
+
+[[rules]]
+id = "py-path-traversal"
+name = "File path built from user input"
+severity = "high"
+description = "A visitor can use ../ to reach files outside the intended folder."
+fix = [
+  "Look the file up by an ID or in a fixed list, instead of using a name from the visitor.",
+  "If you need the name, pass it through os.path.basename, or secure_filename in Flask.",
+  "Check with pathlib that the result of resolve() is still inside the intended folder. In Flask, send_from_directory does this.",
+]
+
+[[rules]]
+id = "py-ssrf"
+name = "Web request to an address from user input"
+severity = "high"
+description = "A visitor can make the server contact any address, including internal systems that they cannot reach."
+fix = [
+  "Choose the host from a fixed list in the code, and let the visitor supply only the remaining part.",
+  "Allow only https, and do not follow redirects to other hosts.",
+]
+
+[[rules]]
+id = "py-xss"
+name = "User input shown without escaping"
+severity = "high"
+description = "A link to this page can carry a script that runs in the browser of whoever opens it."
+fix = [
+  "Return the page with a template, such as render_template in Flask or render in Django, because templates escape values.",
+  "If you build the page in code, pass the value through html.escape. Do not use Markup or mark_safe on user input.",
+]
+
+[[rules]]
+id = "py-tls-check-disabled"
+name = "Certificate check turned off"
+severity = "high"
+description = "This connection accepts any certificate, so someone on the network can read and change what is sent."
+fix = [
+  "Remove the setting, because checking certificates is the default.",
+  "If the check then fails, fix the cause: update the certifi package, or give the path of the private certificate, such as verify=\"company-ca.pem\".",
+]
+
+[[rules]]
+id = "py-weak-password-hash"
+name = "Password stored with a fast hash"
+severity = "high"
+description = "Fast hashes such as MD5, SHA-1 and SHA-256 let an attacker who gets the database guess passwords very quickly."
+fix = [
+  "Use a library for argon2 or bcrypt, or hashlib.scrypt, to store passwords. Django does this for you with make_password.",
+  "Replace each old hash when its user next logs in, because the old ones cannot be converted.",
+]
+
+[[rules]]
+id = "py-open-redirect"
+name = "Redirect to an address from user input"
+severity = "medium"
+description = "A link to your site can send people to a fake one, which makes phishing more convincing."
+fix = [
+  "Redirect only to pages from a fixed list, or to paths on your own site.",
+  "Refuse values that contain a host, including ones that start with // or a backslash.",
+]
+
+[[rules]]
+id = "py-weak-random"
+name = "Secret made with predictable random numbers"
+severity = "medium"
+description = "The results of the random module can be predicted, so this value can be guessed."
+fix = [
+  "Use the secrets module, such as secrets.token_urlsafe(32) for tokens and secrets.choice for passwords.",
+  "Replace values that were made the old way and are still in use.",
+]
+
+[[rules]]
+id = "py-debug-mode"
+name = "Flask debug mode turned on in the code"
+severity = "medium"
+description = "If this runs on a public server, the error page lets visitors run Python code."
+fix = [
+  "Remove debug=True, and turn debugging on only on your own computer with flask --debug run.",
+  "Run the site with a production server such as Gunicorn or Waitress.",
+]
+
+[[rules]]
+id = "py-eval"
+name = "Text run as code with eval"
+severity = "medium"
+description = "LeakTrail did not see user input here, but anyone who can influence this text can run code."
+fix = [
+  "Check where the text comes from.",
+  "Replace eval with ordinary code, such as a function, a dictionary of choices or ast.literal_eval.",
+]

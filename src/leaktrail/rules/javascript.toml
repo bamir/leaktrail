@@ -1,0 +1,127 @@
+# What LeakTrail says about each kind of risky JavaScript and TypeScript code, including React.
+# The checks themselves are in src/leaktrail/detectors/code/javascript.py. See docs/RULES.md.
+
+[[rules]]
+id = "js-sql-injection"
+name = "SQL built from user input"
+severity = "critical"
+description = "A visitor can change this database query, and could read, change or delete data."
+fix = [
+  "Put a placeholder in the query instead of the value, such as ? or $1. Which one depends on your database library.",
+  "Pass the values separately, as the second argument of query or execute.",
+  "Placeholders do not work for table and column names. Choose those from a fixed list in the code.",
+]
+
+[[rules]]
+id = "js-code-injection"
+name = "User input run as code"
+severity = "critical"
+description = "A visitor can choose the code that runs here, and could take over the server."
+fix = [
+  "Do not pass user input to eval, new Function, vm or setTimeout.",
+  "Use JSON.parse to read data. If the visitor has to choose an action, look it up in a fixed list in the code.",
+]
+
+[[rules]]
+id = "js-command-injection"
+name = "System command built from user input"
+severity = "critical"
+description = "A visitor can change which command runs here, and could take over the server."
+fix = [
+  "Use a Node.js function or library instead of a system command if there is one.",
+  "Otherwise use execFile with a fixed program and a list of arguments, and leave the shell option off.",
+  "Check that a value cannot start with -, so that it is not read as an option.",
+]
+
+[[rules]]
+id = "js-path-traversal"
+name = "File path built from user input"
+severity = "high"
+description = "A visitor can use ../ to reach files outside the intended folder."
+fix = [
+  "Look the file up by an ID or in a fixed list, instead of using a name from the visitor.",
+  "If you need the name, pass it through path.basename to remove any folders.",
+  "Check with path.resolve that the result is still inside the intended folder. In Express, res.sendFile does this if you set its root option.",
+]
+
+[[rules]]
+id = "js-ssrf"
+name = "Web request to an address from user input"
+severity = "high"
+description = "A visitor can make the server contact any address, including internal systems that they cannot reach."
+fix = [
+  "Choose the host from a fixed list in the code, and let the visitor supply only the remaining part.",
+  "Allow only https, and do not follow redirects to other hosts.",
+]
+
+[[rules]]
+id = "js-xss"
+name = "User input shown without escaping"
+severity = "high"
+description = "A link to this page can carry a script that runs in the browser of whoever opens it."
+fix = [
+  "Let React or your template library print the value, because they escape it.",
+  "Outside of those, set textContent instead of innerHTML, and send data from the server as JSON.",
+  "If the value has to contain HTML, clean it with a library such as DOMPurify first.",
+  "For links from user input, allow only addresses that start with https://.",
+]
+
+[[rules]]
+id = "js-tls-check-disabled"
+name = "Certificate check turned off"
+severity = "high"
+description = "This connection accepts any certificate, so someone on the network can read and change what is sent."
+fix = [
+  "Remove the setting, because checking certificates is the default.",
+  "If the check then fails, fix the cause: update Node.js, or add the private certificate with the ca option or NODE_EXTRA_CA_CERTS.",
+]
+
+[[rules]]
+id = "js-weak-password-hash"
+name = "Password stored with a fast hash"
+severity = "high"
+description = "Fast hashes such as MD5, SHA-1 and SHA-256 let an attacker who gets the database guess passwords very quickly."
+fix = [
+  "Use crypto.scrypt, or a library for argon2 or bcrypt, to store passwords.",
+  "Replace each old hash when its user next logs in, because the old ones cannot be converted.",
+]
+
+[[rules]]
+id = "js-open-redirect"
+name = "Redirect to an address from user input"
+severity = "medium"
+description = "A link to your site can send people to a fake one, which makes phishing more convincing."
+fix = [
+  "Redirect only to pages from a fixed list, or to paths on your own site.",
+  "Refuse values that contain a host, including ones that start with // or a backslash.",
+]
+
+[[rules]]
+id = "js-weak-random"
+name = "Secret made with predictable random numbers"
+severity = "medium"
+description = "The results of Math.random can be predicted, so this value can be guessed."
+fix = [
+  "Use crypto.randomBytes(32).toString(\"hex\") on the server, and crypto.getRandomValues or crypto.randomUUID in the browser.",
+  "Replace values that were made the old way and are still in use.",
+]
+
+[[rules]]
+id = "js-unescaped-html"
+name = "HTML given to React without cleaning"
+severity = "medium"
+description = "React does not escape this HTML, and LeakTrail did not see it being cleaned. If users can change it, it can carry a script."
+fix = [
+  "Check where the HTML comes from. If users can change any part of it, clean it with a library such as DOMPurify right here.",
+  "If it is only text, print it as {value} instead, so that React escapes it.",
+]
+
+[[rules]]
+id = "js-eval"
+name = "Text run as code with eval"
+severity = "medium"
+description = "LeakTrail did not see user input here, but anyone who can influence this text can run code."
+fix = [
+  "Check where the text comes from.",
+  "Replace eval with ordinary code, such as a function, an object of choices or JSON.parse.",
+]
