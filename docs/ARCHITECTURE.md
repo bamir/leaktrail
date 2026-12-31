@@ -93,8 +93,10 @@ The HTML report has two more protections:
 
 This step reads only the PHP files at `HEAD`. Their contents come from the same single pass over the history, so no file is read twice.
 
-1. `detectors/php/lexer.py` splits the code into tokens. Comments, HTML and the inside of strings are therefore never mistaken for code.
+1. `detectors/php/lexer.py` splits the code into tokens. Comments, HTML and the inside of strings are therefore never mistaken for code. The HTML is kept as text, because it decides whether an escaped value is safe.
 2. `detectors/php/checks.py` goes through the tokens once and follows user input, such as `$_GET`, through variables and strings. It reports a problem when the input reaches something dangerous, such as a database query. Functions that make a value safe, such as `htmlspecialchars` for pages, are taken into account.
+   - The place where the value is used counts too. A value from `real_escape_string` still needs quotes around it in the query, and `htmlspecialchars` does not stop a `javascript:` address at the start of a link.
+   - A function sees only its own variables, those named by `global`, and those a closure lists after `use`.
 3. `git blame` finds the commit that last changed the line. Changes to spaces are ignored. This is often the commit that introduced the problem, but not always, so reports say "last changed".
 
 **Confidence** is low when something seems to have checked the value first, such as `in_array` or `preg_match`, and for checks that are often false alarms.
@@ -106,6 +108,8 @@ This step reads only the PHP files at `HEAD`. Their contents come from the same 
 - The code is read from top to bottom, so loops and branches are only approximated.
 - Data from the database is not treated as user input, so stored attacks are missed.
 - Code after the short opening tag `<?` is not read. `<?php` and `<?=` are.
+- `json_encode` output is reported with low confidence unless the same file sends a JSON header first, the output is inside a `<script>` tag, or `JSON_HEX_TAG` is used. A header sent from another file is not seen. Inside a `<script>` tag, the option `JSON_UNESCAPED_SLASHES` makes the output unsafe, and this is missed.
+- A `global` variable is followed only if it was set earlier in the same file, outside any function.
 - Files nested more than 200 levels deep, which real code never is, are not checked. The report warns about it.
 
 Reports do not show the line of code itself, because it could contain a secret.

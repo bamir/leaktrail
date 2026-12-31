@@ -27,6 +27,9 @@ RISKY = {
     "foreach ($_POST as $a) { if ($x) { $a = 1; } $db->query('SELECT ' . $a); }",
         "$db->query('SELECT ' . htmlspecialchars($_GET['a']));",
         "$db->query('SELECT ' . $request->query->get('a'));",
+        "$id = mysqli_real_escape_string($c, $_GET['id']); $db->query('SELECT 1 WHERE id = ' . $id);",
+        "$id = $c->real_escape_string($_GET['id']); $c->query(\"SELECT 1 WHERE a = 'b' AND id = $id\");",
+        "$db->query(sprintf(\"SELECT 1 WHERE a = '%s' AND b = %s\", 1, esc_sql($_GET['b'])));",
     "$a = urldecode(urlencode($_GET['a'])); $db->query(\"SELECT * FROM b WHERE a = '$a'\");",
     "pg_query($c, \"SELECT 1 WHERE a = '\" . pg_escape_identifier($_GET['a']) . \"'\");",
     "$a = pg_escape_identifier($_GET['a']); pg_query($c, \"SELECT 1 WHERE a = '$a'\");",
@@ -64,6 +67,15 @@ RISKY = {
         "curl_setopt_array($c, [CURLOPT_POST => 1, CURLOPT_URL => $_POST['u']]);",
     ],
     "php-xss": [
+        "?><a href=\"<?= htmlspecialchars($_GET['u']) ?>\"><?php",
+        "echo '<a class=\"b\" href=\"' . htmlspecialchars($_GET['u']) . '\">';",
+        "echo \"<a href='\" . esc_attr($_GET['u']) . \"'>\";",
+        "echo json_encode($_GET);",
+        "?><p><?= json_encode($_GET['q']) ?></p><?php",
+        "$q = $_GET['q']; function a() { global $p, $q; echo $q; }",
+        "$q = $_GET['q']; $f = function () use ($p, &$q) { echo $q; };",
+        "$q = $_GET['q']; $f = fn() => print($q);",
+        "$q = $_GET['q']; $f = function () use ($q) { return function () use ($q) { echo $q; }; };",
         "echo $_GET['q'];",
         "echo 'a', $_GET['q'];",
         "echo htmlspecialchars_decode(htmlspecialchars($_GET['q']));",
@@ -113,6 +125,12 @@ SAFE = [
     "$_GET['id'] = (int) $_GET['id']; $db->query('SELECT ' . $_GET['id']);",
     "$db->query(sprintf('SELECT * FROM a WHERE id = %d', $_GET['id']));",
     "$db->query(\"SELECT '\" . mysqli_real_escape_string($db, $_GET['a']) . \"'\");",
+    "$a = $db->real_escape_string($_GET['a']); $db->query(\"SELECT 1 WHERE a LIKE '%$a%'\");",
+    "$a = \"'\" . $db->real_escape_string($_GET['a']) . \"'\"; $db->query(\"SELECT 1 WHERE a = $a\");",
+    "$db->query('SELECT 1 WHERE a = \\'' . $db->real_escape_string($_GET['a']) . '\\'');",
+    "$db->query(\"SELECT 1 WHERE a = \\\"{$db->real_escape_string($_GET['a'])}\\\"\");",
+    "$db->query(sprintf(\"SELECT 1 WHERE a = '%s'\", esc_sql($_GET['a'])));",
+    "$q = \"SELECT 1 WHERE a = '\"; $q .= esc_sql($_GET['a']); $q .= \"'\"; $db->query($q);",
     "$wpdb->query($wpdb->prepare('DELETE FROM a WHERE b = %s', $_POST['b']));",
     "$db->query('SELECT * FROM a ORDER BY ' . ($_GET['a'] === 'x' ? 'x' : 'y'));",
     "$db->query('SELECT ' . $columns[$_GET['column']]);",
@@ -138,7 +156,20 @@ SAFE = [
     "$u = 'https://api.example.com/?q=' . $_GET['q']; $c = curl_init($u);",
     # Pages
     "echo htmlspecialchars($_GET['q'], ENT_QUOTES);",
-    "echo json_encode($_GET);",
+    "header('Content-Type: application/json; charset=utf-8'); echo json_encode($_GET);",
+    "echo json_encode($_GET, JSON_HEX_TAG | JSON_HEX_AMP);",
+    "?><script>var a = <?= json_encode($_GET['q']) ?>;</script><?php",
+    "printf('<script>var a = %s;</script>', json_encode($_GET['q']));",
+    "?><form action=\"a.php?action=<?= htmlspecialchars($_GET['q']) ?>\"><?php",
+    "echo '<script>var a = ' . json_encode($_GET['q']) . '</script>';",
+    "?><a href=\"/search?q=<?= htmlspecialchars($_GET['q']) ?>\"><?php",
+    "?><a href=\"<?= htmlspecialchars('/a/' . $_GET['q']) ?>\"><?php",
+    "?><input value=\"<?= htmlspecialchars($_GET['q']) ?>\"><?php",
+    # Variables outside a function
+    "$q = $_GET['q']; function a() { echo $q; }",
+    "$q = $_GET['q']; $f = function () { echo $q; };",
+    "$q = $_GET['q']; $f = function ($q) use ($p) { echo $q; };",
+    "$q = $_GET['q']; function a() { global $p; echo $q; } function b() { echo $q; }",
     "echo count($_POST), strlen($_GET['q']);",
     "echo isset($_GET['q']) ? 'yes' : 'no';",
     "echo $_GET['a'] == 'b' ? 'yes' : 'no';",
@@ -177,6 +208,25 @@ def test_risky_code_is_found(rule_id, code):
 @pytest.mark.parametrize("code", SAFE)
 def test_similar_safe_code_is_not(code):
     assert found(code) == []
+
+
+@pytest.mark.parametrize("code, expected", [
+    # Both apply: the visitor can give a web address or the name of a file.
+    ("file_get_contents($_GET['url']);", {"php-ssrf", "php-path-traversal"}),
+    ("$f = fopen(trim($_GET['url']), 'r');", {"php-ssrf", "php-path-traversal"}),
+    ("readfile('https://' . $_GET['host']);", {"php-ssrf"}),
+    ("readfile(\"http://{$_GET['host']}/a\");", {"php-ssrf"}),
+    ("readfile('files/' . $_GET['name']);", {"php-path-traversal"}),
+    ("unlink($_GET['name']);", {"php-path-traversal"}),
+    ("readfile('https://example.com/' . $_GET['name']);", set()),
+])
+def test_functions_that_open_files_and_addresses(code, expected):
+    assert set(found(code)) == expected
+
+
+def test_json_without_a_header_is_less_certain():
+    [problem] = php.find("<?php echo json_encode($_GET);")
+    assert problem.confidence == "low"
 
 
 def test_every_rule_has_an_example():
@@ -228,7 +278,7 @@ HOSTILE = {
     "minus": "-", "word": "a", "slash": "\\", "ternary": "$a ? ", "close": "})]",
     "dollar": "$", "path": "'/a", "echo_tag": "<?=", "comma": "$_GET,", "dot": "$_GET.",
     "blocks": "{}$a=$_GET;", "newlines": "<<<A\n\n \n", "nested": '$a["$a[b]"].',
-    "cast": "(int ", "digits": "1", "braces": '"{',
+    "cast": "(int ", "digits": "1", "script": "?><script <?php ", "quotes": "$a.'\\''.", "global": "global $a,", "braces": '"{',
 }
 
 

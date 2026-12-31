@@ -82,6 +82,8 @@ description = "A link to this page can carry a script that runs in the browser o
 fix = [
   "Pass the value through htmlspecialchars right where it is printed.",
   "Inside a script, use json_encode with the JSON_HEX_TAG option instead.",
+  "At the start of a link address, also check that the value begins with https://, because javascript: addresses can run code.",
+  "When the whole response is JSON, send the header Content-Type: application/json first.",
 ]
 
 [[rules]]

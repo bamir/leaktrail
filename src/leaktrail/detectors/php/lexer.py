@@ -1,7 +1,7 @@
 """Split PHP source into tokens. The code is only read, never run.
 
 Every step moves forward through the text, so a crafted file cannot make this
-slow. Comments and the HTML around the code are left out.
+slow. Comments are left out.
 """
 
 import re
@@ -17,6 +17,7 @@ TEXT = "text"  # a piece of a string that has variables in it
 NUMBER = "number"
 CAST = "cast"  # (int) and similar, which make any value harmless
 SYMBOL = "symbol"
+PAGE = "page"  # the HTML between two pieces of PHP code
 
 
 class Token(NamedTuple):
@@ -78,6 +79,7 @@ def tokens(text: str) -> Iterator[Token]:
     """
     position = 0
     while opened := _OPEN_TAG.search(text, position):
+        yield Token(PAGE, text[position : opened.start()], position)
         if opened.group().endswith("="):
             yield Token(NAME, "echo", opened.start())
         position = yield from _code(text, opened.end())
@@ -195,6 +197,8 @@ def _template(
             return after + len(mode.label)
         return after
     if character == "\\" and not mode.raw:
+        if text.startswith(('"', "'"), position + 1):
+            yield Token(TEXT, text[position + 1], position)
         return position + 2
     if not mode.raw:
         if text.startswith("{$", position):
