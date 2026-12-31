@@ -47,6 +47,16 @@ class Item:
     text: str = field(repr=False)
 
 
+@dataclass(frozen=True)
+class Change:
+    """A file that is different in the next commit."""
+
+    path: str
+    old: str | None = field(repr=False)  # None when it is new or not text
+    new: str | None = field(repr=False)  # None when it is removed or not text
+    is_large: bool = False  # the new contents were not read
+
+
 @dataclass
 class ReadStats:
     files: int = 0
@@ -238,6 +248,77 @@ class Repository:
             _stop(blame)
         return commits
 
+    def staged(self, max_bytes: int = DEFAULT_MAX_BYTES) -> Iterator[Change]:
+        """Yield each file that the next commit would add, change or remove."""
+        environment = dict(self._environment)
+        # "git commit -a" prepares the commit in another index, and names it
+        # for its hooks. Reading the usual one would miss what is committed.
+        index = os.environ.get("GIT_INDEX_FILE")
+        if index and top_folder(Path.cwd()) == top_folder(self.path):
+            environment["GIT_INDEX_FILE"] = os.path.abspath(index)
+        try:
+            base = self._run("rev-parse", "--verify", "--quiet", "HEAD")
+        except HistoryError:
+            # See current_paths. Compare with a folder without files.
+            self._run("symbolic-ref", "--quiet", "HEAD")
+            base = self._run("hash-object", "-t", "tree", "--stdin")
+        listing = self._start(
+            "diff-index", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames",
+            "--no-relative", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all",
+            base.decode().strip(), "--",
+            stderr=subprocess.DEVNULL, env=environment,
+        )
+        sizes = self._start(
+            "cat-file", "--batch-check=%(objectsize)",
+            stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        contents = self._start(
+            "cat-file", "--batch", stdin=subprocess.PIPE, stderr=subprocess.DEVNULL
+        )
+
+        def read(mode: bytes, object_id: str) -> tuple[str | None, bool]:
+            if mode in (b"000000", b"160000"):  # nothing there, or a submodule
+                return None, False
+            try:
+                sizes.stdin.write(object_id.encode() + b"\n")
+                sizes.stdin.flush()
+                size = int(sizes.stdout.readline())
+            except (OSError, ValueError):
+                raise HistoryError(f"git could not read object {object_id}") from None
+            if size > max_bytes:
+                return None, True
+            return _decode(_request(contents, object_id)), False
+
+        try:
+            fields = _split(listing.stdout)
+            for entry in fields:
+                old_mode, new_mode, old_id, new_id, _ = entry[1:].split(b" ")
+                path = next(fields, b"").decode("utf-8", "replace")
+                old, _ = read(old_mode, old_id.decode())
+                new, is_large = read(new_mode, new_id.decode())
+                yield Change(path, old, new, is_large)
+            if listing.wait() != 0:
+                raise HistoryError("git could not list the staged files")
+        finally:
+            _stop(contents)
+            _stop(sizes)
+            _stop(listing)
+
+    def hooks_folder(self) -> Path | None:
+        """The folder with the hooks of this repository.
+
+        None when a setting names another one. That one can be shared between
+        repositories, or belong to a tool that manages hooks.
+        """
+        answers = [
+            self._run("rev-parse", "--git-path", "hooks"),
+            self._run("rev-parse", "--git-common-dir"),
+        ]
+        hooks, own = (
+            (self.path / os.fsdecode(answer.rstrip(b"\r\n"))).resolve() for answer in answers
+        )
+        return hooks if hooks == own / "hooks" else None
+
     def headers(self, object_ids: Collection[str]) -> dict[str, bytes]:
         """Return the header (author, date, ...) of each commit or tag."""
         if not object_ids:
@@ -318,8 +399,7 @@ class Repository:
         return subprocess.Popen(
             self._command(arguments),
             stdout=subprocess.PIPE,
-            env=self._environment,
-            **{"stdin": subprocess.DEVNULL, **streams},
+            **{"stdin": subprocess.DEVNULL, "env": self._environment, **streams},
         )
 
     def _run(self, *arguments: str) -> bytes:

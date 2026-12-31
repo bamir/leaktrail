@@ -53,9 +53,9 @@ This step needs internet access and sends package names and versions to OSV, so 
 
 ## 6. Prevention
 
-- [ ] Pre-commit hook
-- [ ] CI support with a failing exit code
-- [ ] Baseline file, so existing projects see only new findings
+- [x] Pre-commit hook
+- [x] CI support with a failing exit code
+- [x] Baseline file, so existing projects see only new findings
 
 ## Measuring quality
 

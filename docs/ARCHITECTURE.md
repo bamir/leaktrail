@@ -52,7 +52,7 @@ Git stores identical file content only once, as an object called a blob. LeakTra
 - Values without quotes are only checked in configuration files and connection strings.
 - Lists that PHP has stored as text, such as `s:6:"apiKey";s:32:"...";` in a cache file or a database copy, are checked as well.
 
-**False alarm filters.** Placeholders such as `changeme` and `your-key-here`, references to environment variables, file paths, web addresses and version numbers are filtered out. Letting the user allow specific values is planned with the baseline file in milestone 6.
+**False alarm filters.** Placeholders such as `changeme` and `your-key-here`, references to environment variables, file paths, web addresses and version numbers are filtered out. Findings that are still wrong can be left out with a [baseline](#prevention).
 
 ## 3. Context
 
@@ -183,6 +183,29 @@ This step runs only with `--check-dependencies`. It is the only part of LeakTrai
 - Dependencies without an exact version are counted, not looked up. In `pom.xml`, versions that come from another file are not known.
 - LeakTrail does not check whether your code uses the weak part of a package.
 
+## Prevention
+
+**Staged files.** `leaktrail staged` compares the index with the last commit and reads both versions of each changed file. A secret is new if no old version of any changed file contains it, so moving a file or editing around an old secret does not stop a commit.
+
+- `git commit -a` prepares the commit in a separate index and names it in `GIT_INDEX_FILE`. The check reads that one.
+- Only the secret rules run here, not the checks for risky code. Commit messages are not checked.
+
+**The hook.** `leaktrail install-hook` writes `pre-commit` in the hooks folder of the repository. It never replaces a file, and does not write to a folder named by `core.hooksPath`, which can be shared between repositories. The hook starts Python with `-P`, so that a file named `leaktrail.py` in the repository is not run instead.
+
+**The baseline.** It must recognize a finding later without storing the secret or a hash of it:
+
+| Finding | Recognized by |
+|---|---|
+| Secret | Rule, file version and line of any place where it was found. A file version never changes and stays in the history, so an old secret is still recognized after its file is edited, moved or copied |
+| Risky code | Rule, path and the commit that last changed the line. Adding lines above it changes nothing, but editing the line makes it a new finding |
+| Dependency | Name, version and all its weaknesses. A weakness published later makes it a new finding |
+
+**Known limits**
+
+- A secret in the baseline that is put back into the code is not reported again.
+- In a shallow clone, old file versions are missing, so known secrets can look new. CI jobs need the whole history.
+- Rewriting commits, or renaming a file, makes known risky code look new.
+
 ## Handling secrets safely
 
 - Raw values stay in memory only while scanning. They are never logged, cached or written to a report.
@@ -210,6 +233,8 @@ A repository can be hostile. LeakTrail must:
 ```
 src/leaktrail/
   cli.py          command line
+  staged.py       check before a commit, and the hook that runs it
+  baseline.py     known findings to leave out
   history.py      git history reader
   scanner.py      runs the detectors over the history
   detectors/      rule matching and randomness scoring

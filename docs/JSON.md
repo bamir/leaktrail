@@ -14,6 +14,7 @@
 | `scan.context_complete` | `false` if git could not read who added the secrets or changed the code, or the current files |
 | `scan.code_files` | Files in the last commit that were checked for risky code |
 | `scan.code_complete` | `false` if some of those files could not be checked |
+| `scan.baseline_hidden` | Findings left out because the `--baseline` file lists them. `null` without a baseline |
 | `scan.dependencies` | Dependencies in the last commit with an exact version. `null` if `--check-dependencies` was not used |
 | `scan.dependencies_unpinned` | Dependencies that were not looked up, because their exact version is not known |
 | `scan.dependencies_complete` | `false` if a dependency file could not be read, or OSV did not answer |

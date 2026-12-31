@@ -47,7 +47,8 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | Check the current code for risky patterns, such as SQL built from user input, in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go | ✅&nbsp;Works |
 | Check code in other languages | 🔜&nbsp;Planned |
 | Check dependencies, and WordPress plugins and themes, for known weaknesses (optional, uses the internet) | ✅&nbsp;Works |
-| Block new secrets before they are committed | 🔜&nbsp;Planned |
+| Block new secrets before they are committed | ✅&nbsp;Works |
+| Fail an automatic check when something is found, and leave out known findings | ✅&nbsp;Works |
 
 See the [roadmap](docs/ROADMAP.md) for the build order.
 
@@ -174,6 +175,55 @@ The page is one file and loads nothing from the internet.
 
 For a machine-readable report, use `leaktrail scan --format json`. See the [JSON format](docs/JSON.md).
 
+### Stop secrets before they are committed
+
+Run this once in each copy of a repository:
+
+```bash
+leaktrail install-hook path/to/repository
+```
+
+Git then checks the staged files before every commit, and stops the commit if it would add a secret. Secrets that the last commit already has in the changed files do not stop it. To check by hand, run `leaktrail staged`.
+
+If the finding is a false alarm, commit with `git commit --no-verify`. To remove the hook, delete `.git/hooks/pre-commit`. An existing hook is never replaced: LeakTrail shows the line to add to it instead.
+
+### Automatic checks
+
+With `--fail-on`, the scan exits with code `1` if it finds something of that severity or higher, which makes a CI job fail:
+
+```yaml
+name: LeakTrail
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the whole history
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install git+https://github.com/bamir/leaktrail
+      - run: leaktrail scan --fail-on high
+```
+
+### Show only new findings
+
+An existing project can have many findings. Save them in a baseline file, and later scans show only what is new:
+
+```bash
+leaktrail scan --write-baseline leaktrail-baseline.json
+leaktrail scan --baseline leaktrail-baseline.json --fail-on high
+```
+
+> [!IMPORTANT]
+> A secret in the baseline still has to be revoked. The file only stops LeakTrail from repeating it.
+
+The file holds no secrets, so you can commit it. Check changes to it as carefully as code, because adding an entry hides a finding.
+
 ### Things to know
 
 **Reading the results**
@@ -194,7 +244,7 @@ For a machine-readable report, use `leaktrail scan --format json`. See the [JSON
 **Running the command**
 
 - **`--output`** works with every format, and replaces the file if it exists.
-- **Exit codes.** A scan that finishes exits with code `0`, even if it found something. Code `2` means it could not finish.
+- **Exit codes.** A scan that finishes exits with code `0`, even if it found something, unless `--fail-on` is used. Then it exits with `1` when it found something serious enough. Code `2` means it could not finish.
 
 ## Documentation
 

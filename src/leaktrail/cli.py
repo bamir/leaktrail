@@ -7,12 +7,14 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from leaktrail import __version__
+from leaktrail import __version__, baseline, staged
+from leaktrail.detectors.rules import SEVERITIES
 from leaktrail.history import DEFAULT_MAX_BYTES, HistoryError, top_folder
 from leaktrail.reports import html, json, terminal
-from leaktrail.scanner import scan
+from leaktrail.scanner import ScanResult, scan
 
 _MEGABYTE = 1024 * 1024
+_PATH_HELP = "repository folder (default: this folder)"
 _REPORTS = {"text": terminal, "json": json, "html": html}
 
 
@@ -34,11 +36,11 @@ def build_parser() -> argparse.ArgumentParser:
         "checked for risky patterns, in PHP, Python, JavaScript, TypeScript, Java, "
         "C# and Go.",
         epilog="Everything runs on this computer, except --check-dependencies. "
-        "Exit codes: 0 when the scan finished, with or without findings, "
-        "and 2 when it could not.",
+        "Exit codes: 0 when the scan finished, 1 when it found something that "
+        "--fail-on asks for, and 2 when it could not finish.",
     )
     scan_parser.add_argument(
-        "path", nargs="?", default=".", help="repository folder (default: this folder)"
+        "path", nargs="?", default=".", help=_PATH_HELP
     )
     scan_parser.add_argument(
         "--max-file-size",
@@ -65,6 +67,43 @@ def build_parser() -> argparse.ArgumentParser:
         help="also look up dependencies in the last commit in the OSV database. "
         "This sends their names and versions to osv.dev over the internet",
     )
+    scan_parser.add_argument(
+        "--fail-on",
+        choices=SEVERITIES,
+        metavar="SEVERITY",
+        help="exit with code 1 if there is a finding of this severity or a higher "
+        f"one: {', '.join(SEVERITIES)}. For automatic checks",
+    )
+    known = scan_parser.add_mutually_exclusive_group()
+    known.add_argument(
+        "--baseline",
+        type=Path,
+        metavar="FILE",
+        help="leave out the findings listed in this file",
+    )
+    known.add_argument(
+        "--write-baseline",
+        type=Path,
+        metavar="FILE",
+        help="save all findings of this scan in a file for --baseline",
+    )
+
+    staged_parser = commands.add_parser(
+        "staged",
+        help="search the files you are about to commit for new secrets",
+        description="Search the staged files of a git repository for secrets that "
+        "are not in the last commit.",
+        epilog="Exit codes: 0 when there are none, 1 when there are, and 2 when the "
+        "check could not finish.",
+    )
+    staged_parser.add_argument("path", nargs="?", default=".", help=_PATH_HELP)
+    hook_parser = commands.add_parser(
+        "install-hook",
+        help="check for secrets before every commit",
+        description="Make git run 'leaktrail staged' before every commit in this "
+        "copy of the repository. An existing hook is never replaced.",
+    )
+    hook_parser.add_argument("path", nargs="?", default=".", help=_PATH_HELP)
     return parser
 
 
@@ -79,11 +118,44 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Windows terminals cannot show every character a file name may contain.
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
+    if arguments.command == "scan":
+        return _scan(parser, arguments)
+    try:
+        if arguments.command == "staged":
+            result = staged.check(arguments.path)
+            print(terminal.render_staged(result))
+            return 1 if result.findings else 0
+        hook = staged.install_hook(arguments.path)
+    except (HistoryError, OSError) as error:
+        print(f"leaktrail: {terminal.escape(str(error))}", file=sys.stderr)
+        return 2
+    print(
+        f"Installed {terminal.escape(str(hook))}\n"
+        "Every commit in this copy of the repository is now checked for new secrets."
+    )
+    return 0
+
+
+def _scan(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> int:
     output = arguments.output
     if output is None and arguments.format == "html" and sys.stdout.isatty():
         parser.error("add --output FILE to save the HTML report")
     if output is not None and (problem := _output_problem(output, Path(arguments.path))):
         parser.error(f"cannot save the report: {terminal.escape(problem)}")
+    saved = arguments.write_baseline
+    if saved is not None:
+        if arguments.fail_on:
+            parser.error("--write-baseline accepts every finding, so --fail-on has no use")
+        if problem := _output_problem(saved, Path(arguments.path)):
+            parser.error(f"cannot save the baseline: {terminal.escape(problem)}")
+    known = None
+    if arguments.baseline is not None:
+        try:
+            known = arguments.baseline.read_text("utf-8-sig")
+        except (OSError, ValueError) as error:
+            reason = getattr(error, "strerror", None) or "it is not a text file"
+            print(f"leaktrail: cannot read the baseline: {reason}", file=sys.stderr)
+            return 2
     try:
         result = scan(
             arguments.path,
@@ -93,10 +165,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     except HistoryError as error:
         print(f"leaktrail: {terminal.escape(str(error))}", file=sys.stderr)
         return 2
+    if saved is not None:
+        try:
+            _save(saved, baseline.render(result))
+        except OSError as error:
+            reason = terminal.escape(error.strerror or "unknown error")
+            print(f"leaktrail: cannot save the baseline: {reason}", file=sys.stderr)
+            return 2
+        # Not mixed with a report that another program reads.
+        print(f"Baseline saved to {terminal.escape(str(saved))}", file=sys.stderr)
+    if known is not None:
+        try:
+            baseline.hide_known(result, known)
+        except baseline.BaselineError as error:
+            print(f"leaktrail: cannot use the baseline: {error}", file=sys.stderr)
+            return 2
+    code = 1 if _is_failure(result, arguments.fail_on) else 0
     report = _REPORTS[arguments.format].render(result)
     if output is None:
         print(report)
-        return 0
+        return code
     try:
         _save(output, report)
     except OSError as error:
@@ -113,7 +201,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{len(result.code_findings)} places with risky code{dependencies}. "
         f"Report saved to {terminal.escape(str(output))}"
     )
-    return 0
+    return code
+
+
+def _is_failure(result: ScanResult, fail_on: str | None) -> bool:
+    if fail_on is None:
+        return False
+    serious = SEVERITIES[: SEVERITIES.index(fail_on) + 1]
+    return any(
+        finding.severity in serious
+        for finding in (
+            *result.findings, *result.code_findings, *result.dependency_findings
+        )
+    )
 
 
 def _output_problem(path: Path, scanned: Path) -> str | None:
