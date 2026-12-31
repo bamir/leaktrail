@@ -37,16 +37,16 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 
 | Feature | Status |
 |---|---|
-| Scan every branch and tag for API keys, tokens, private keys and likely passwords | ✅ Works |
-| Mask secrets in all output | ✅ Works |
-| Show who added each secret, when, and whether it is still in the current code | ✅ Works |
-| JSON output | ✅ Works |
-| HTML report with filters | ✅ Works |
-| Fix steps for each type of secret | ✅ Works |
-| Check the current PHP code for risky patterns, such as SQL built from user input | ✅ Works |
-| Check code in other languages | 🔜 Planned |
-| Check dependencies for known vulnerabilities | 🔜 Planned |
-| Block new secrets before they are committed | 🔜 Planned |
+| Scan every branch and tag for API keys, tokens, private keys and likely passwords | ✅&nbsp;Works |
+| Mask secrets in all output | ✅&nbsp;Works |
+| Show who added each secret, when, and whether it is still in the current code | ✅&nbsp;Works |
+| JSON output | ✅&nbsp;Works |
+| HTML report with filters | ✅&nbsp;Works |
+| Fix steps for each type of secret | ✅&nbsp;Works |
+| Check the current PHP code for risky patterns, such as SQL built from user input | ✅&nbsp;Works |
+| Check code in other languages | 🔜&nbsp;Planned |
+| Check dependencies for known vulnerabilities | 🔜&nbsp;Planned |
+| Block new secrets before they are committed | 🔜&nbsp;Planned |
 
 See the [roadmap](docs/ROADMAP.md) for the build order.
 
