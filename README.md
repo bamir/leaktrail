@@ -19,6 +19,7 @@
 
 <p align="center">
   <a href="#features">Features</a> ·
+  <a href="#supported-languages">Languages</a> ·
   <a href="#development-setup">Setup</a> ·
   <a href="#usage">Usage</a> ·
   <a href="#things-to-know">Things to know</a> ·
@@ -51,6 +52,23 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | Fail an automatic check when something is found, and leave out known findings | ✅&nbsp;Works |
 
 See the [roadmap](docs/ROADMAP.md) for the build order.
+
+## Supported languages
+
+**Secrets are found in any language.** LeakTrail searches every text file, whatever it is written in, including settings files and documentation.
+
+**Risky code is checked in these languages:**
+
+| Language | Files | Frameworks it knows, among others |
+|---|---|---|
+| PHP | `.php`, `.phtml`, `.inc` | WordPress |
+| Python | `.py`, `.pyw` | Flask, Django, FastAPI |
+| JavaScript and TypeScript | `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts` | React, Next.js, Express, NestJS |
+| Java | `.java` | Spring |
+| C# | `.cs` | ASP.NET Core, Entity Framework |
+| Go | `.go` | Gin, Echo |
+
+**Dependencies** can also be checked for Rust and Ruby. See [which files are read](docs/ARCHITECTURE.md#dependencies).
 
 ## How it works
 
