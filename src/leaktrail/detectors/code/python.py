@@ -4,9 +4,9 @@ import re
 from collections.abc import Sequence
 
 from leaktrail.detectors.code.engine import (
-    CODE, HTML, INPUT, NUMBERS, PASSWORD, PATH, RANDOM, RECEIVER, REDIRECT, SHELL,
-    SHELLS, SQL, STRONG_RANDOM, URL, Call, Reader, Scope, Setting, Sink, Spec, Value,
-    by_word, find_symbol, is_query, split, words,
+    CODE, HTML, INPUT, NUMBERS, PASSWORD, PATH, QUERY, RANDOM, RECEIVER, REDIRECT, REGEX,
+    SHELL, SHELLS, SQL, STRONG_RANDOM, SURE, URL, Call, Reader, Risk, Scope, Setting, Sink, Spec,
+    Value, allows_origin, by_word, find_symbol, is_query, split, words,
 )
 from leaktrail.detectors.code.language import Language
 from leaktrail.detectors.code.lexer import GROUP, NAME, STRING, Syntax, Token
@@ -31,6 +31,14 @@ def _is_page(call: Call) -> bool:
 def _loads_objects(call: Call) -> bool:
     loader = call.argument(1, "Loader")
     return loader is None or "safe" not in loader.text.lower()
+
+
+def _is_ldap(call: Call) -> bool:
+    return "search_filter" in call.named or "ldap" in call.value.text.lower()
+
+
+def _is_reflected(call: Call) -> bool:
+    return bool(call.arguments[0].flags & SURE)
 
 
 _SINKS = by_word([
@@ -93,6 +101,26 @@ _SINKS = by_word([
     *(Sink(f"hashlib.{name}().update", PASSWORD, "weak-password-hash")
       for name in words("md5 sha1 sha256 sha512 new")),
     Sink("hashlib.new", PASSWORD, "weak-password-hash", 1, "data"),
+    *(Sink(f"re.{name}", REGEX, "regex-injection", 0, "pattern")
+      for name in words("compile search match fullmatch findall finditer split sub subn")),
+    *(Sink(f"*.{name}", QUERY, "ldap-injection", 2, "filterstr")
+      for name in words("search_s search_st search_ext search_ext_s")),
+    Sink("*.search", QUERY, "ldap-injection", 1, "search_filter", _is_ldap),
+    Sink("*.xpath", QUERY, "xpath-injection"),
+    Sink("etree.XPath", QUERY, "xpath-injection"),
+    *(Sink(f"*.headers.{name}", URL, "cors-any-site", 1, when=allows_origin)
+      for name in words("set add setdefault")),
+    Sink("*.set_header", URL, "cors-any-site", 1, when=allows_origin),
+])
+
+_RISKS = by_word([
+    *(Risk(f"{cipher}.new", "weak-encryption") for cipher in words("DES DES3 ARC2 ARC4")),
+    *(Risk(f"algorithms.{cipher}", "weak-encryption")
+      for cipher in words("TripleDES ARC4 Blowfish")),
+    Risk("modes.ECB", "weak-encryption"),
+    # Python 3.14 refuses files outside the folder by default.
+    Risk("tarfile.open().extractall", "unsafe-archive",
+         lambda call: False if "filter" in call.named else None),
 ])
 
 _SPEC = Spec(
@@ -120,7 +148,18 @@ _SPEC = Spec(
              "@request.get_full_path()", "@request.base_url"), _ON_THIS_SITE & ~PATH),
     },
     sinks=_SINKS,
-    risky_names={"_create_unverified_context": "tls-check-disabled"},
+    assigned=by_word([
+        Sink("*.Access-Control-Allow-Origin", URL, "cors-any-site", when=_is_reflected),
+    ]),
+    risks=_RISKS,
+    risky_names={
+        "_create_unverified_context": "tls-check-disabled",
+        "MODE_ECB": "weak-encryption",
+        "AutoAddPolicy": "ssh-host-unchecked", "WarningPolicy": "ssh-host-unchecked",
+        **dict.fromkeys(
+            words("PROTOCOL_SSLv2 PROTOCOL_SSLv3 PROTOCOL_TLSv1 PROTOCOL_TLSv1_1"), "old-tls"),
+    },
+    suspect_names={"csrf_exempt": "csrf-disabled"},
     settings={
         "verify": Setting("tls-check-disabled", ("false",)),
         # Often the name of a setting that somebody chooses, and not the choice.
@@ -128,6 +167,14 @@ _SPEC = Spec(
         "verify_mode": Setting("tls-check-disabled", ("ssl.cert_none", "cert_none")),
         "cert_reqs": Setting("tls-check-disabled", ("ssl.cert_none", "cert_none")),
         "debug": Setting("debug-mode", ("true",), path="app.run"),
+        "verify_signature": Setting("jwt-not-verified", ("false",)),
+        "resolve_entities": Setting("xxe", ("true",), path="XMLParser"),
+        "minimum_version": Setting("old-tls", (
+            "ssl.tlsversion.sslv3", "ssl.tlsversion.tlsv1", "ssl.tlsversion.tlsv1_1",
+            "tlsversion.sslv3", "tlsversion.tlsv1", "tlsversion.tlsv1_1")),
+        "httponly": Setting("insecure-cookie", ("false",), False, "set_cookie"),
+        "secure": Setting("insecure-cookie", ("false",), False, "set_cookie"),
+        "SESSION_COOKIE_HTTPONLY": Setting("insecure-cookie", ("false",), False),
     },
     passing=words(
         "str repr bytes bytearray format join strip lstrip rstrip lower upper title "
@@ -144,11 +191,12 @@ _SPEC = Spec(
         "replace sub translate resolve realpath normpath urlparse urlsplit safe_join "
         "clean sanitize"),
     escaping={
-        "escape": HTML, "dumps": HTML, "conditional_escape": HTML, "escapejs": HTML,
+        "escape": HTML | REGEX, "dumps": HTML, "conditional_escape": HTML, "escapejs": HTML,
         "quote": HTML | URL | PATH | SQL | SHELL | REDIRECT,
         "quote_plus": HTML | URL | PATH | SQL | REDIRECT,
         "urlencode": HTML | URL | PATH | SQL | REDIRECT,
         "basename": PATH, "secure_filename": PATH, "get_valid_filename": PATH,
+        "escape_filter_chars": QUERY, "escape_rdn": QUERY,
         "quote_ident": SQL, "Identifier": SQL, "Literal": SQL,
     },
     checking=words(
@@ -430,6 +478,13 @@ class _PythonReader(Reader):
             self.scope = outer
             return Value(), len(tokens)
         return super().primary(tokens, index)
+
+    def option(self, word: str, path: str, value: Value, start: int) -> None:
+        if word == "verify" and "jwt" in path:  # not the certificate
+            if value.text == "False":
+                self.report("jwt-not-verified", start, SURE)
+            return
+        super().option(word, path, value, start)
 
     def special(self, call: Call, start: int) -> Value | None:
         first = call.arguments[0] if call.arguments else None

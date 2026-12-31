@@ -135,3 +135,91 @@ fix = [
   "Check where the text comes from.",
   "Replace eval with ordinary code, such as a function, an array of choices or a template library.",
 ]
+
+[[rules]]
+id = "php-ldap-injection"
+name = "Directory search built from user input"
+severity = "high"
+description = "A visitor can change this LDAP search, and could sign in as someone else or read other people's records."
+fix = [
+  "Pass each value through ldap_escape($value, '', LDAP_ESCAPE_FILTER).",
+  "Accept only the characters that the value needs, such as letters and digits in a user name.",
+]
+
+[[rules]]
+id = "php-xpath-injection"
+name = "XML search built from user input"
+severity = "high"
+description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
+fix = [
+  "Accept only the characters that the value needs, and refuse quotes.",
+  "Or search with a fixed expression, and compare the results with the value in PHP.",
+]
+
+[[rules]]
+id = "php-template-injection"
+name = "User input used as a page template"
+severity = "critical"
+description = "A visitor can write template code that runs on the server, and could take it over."
+fix = [
+  "Keep templates in files, and pass user input to them as data.",
+  "If visitors must write templates in Twig, turn on its sandbox.",
+]
+
+[[rules]]
+id = "php-cors-any-site"
+name = "Every other site allowed to read responses"
+severity = "medium"
+description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
+fix = [
+  "Keep a list of the sites that need access, and send the header only when the Origin is on it.",
+  "If the data is public, send * instead, and do not allow credentials.",
+]
+
+[[rules]]
+id = "php-weak-encryption"
+name = "Weak encryption"
+severity = "medium"
+description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
+fix = [
+  "Use sodium_crypto_secretbox, or openssl_encrypt with aes-256-gcm and a new random IV each time.",
+  "Encrypt stored data again, because the old copy is still weak.",
+]
+
+[[rules]]
+id = "php-insecure-cookie"
+name = "Cookie with a protection turned off"
+severity = "low"
+description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
+fix = [
+  "Set httponly to true, unless a script on the page has to read this cookie.",
+]
+
+[[rules]]
+id = "php-xxe"
+name = "XML reader that can load outside files"
+severity = "high"
+description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."
+fix = [
+  "Remove LIBXML_NOENT and LIBXML_DTDLOAD. PHP is safe without them.",
+]
+
+[[rules]]
+id = "php-variable-overwrite"
+name = "Variables set by user input"
+severity = "high"
+description = "A visitor can create or replace any variable here, including ones that decide who is signed in."
+fix = [
+  "Read each value by its name, such as $_GET['page'].",
+  "For parse_str, always pass an array as the second argument.",
+]
+
+[[rules]]
+id = "php-mail-injection"
+name = "Email headers built from user input"
+severity = "medium"
+description = "A visitor can add their own headers, and could use the site to send spam."
+fix = [
+  "Refuse values that contain line breaks, and check addresses with FILTER_VALIDATE_EMAIL.",
+  "Or send mail with a library such as PHPMailer or Symfony Mailer.",
+]

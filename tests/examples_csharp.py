@@ -85,9 +85,78 @@ RISKY = {
         " random.Next(100000, 999999).ToString(); } }",
         "class A { string GenerateToken() { return Random.Shared.Next().ToString(); } }",
     ],
+    "regex-injection": [
+        controller('public IActionResult A(string p) { return Ok(Regex.IsMatch(text, p)); }'),
+        controller('public IActionResult A(string p) { var r = new Regex(p); return Ok(); }'),
+    ],
+    "ldap-injection": [
+        controller('public IActionResult A(string u) { var d = new DirectorySearcher(entry);'
+                   ' d.Filter = "(uid=" + u + ")"; return Ok(); }'),
+        controller('public IActionResult A(string u) { searcher.Filter = "(uid=" + u'
+         ' + ")"; return Ok(); }'),
+        controller('public IActionResult A(string u) { var s = new'
+         ' DirectorySearcher($"(uid={u})"); return Ok(); }'),
+    ],
+    "xpath-injection": [
+        controller('public IActionResult A(string n) { return'
+         ' Ok(doc.SelectSingleNode("//user[name=\'" + n + "\']")); }'),
+    ],
+    "cors-any-site": [
+        controller('public IActionResult A() {'
+         ' Response.Headers.Add("Access-Control-Allow-Origin",'
+         ' Request.Headers["Origin"]); return Ok(); }'),
+        controller('public IActionResult A() {'
+         ' Response.Headers["Access-Control-Allow-Origin"] ='
+         ' Request.Headers["Origin"]; return Ok(); }'),
+        ('class A { void B() { policy.SetIsOriginAllowed(origin =>'
+         ' true).AllowCredentials(); } }'),
+    ],
+    "weak-encryption": [
+        'class A { void B() { var d = DES.Create(); } }',
+        'class A { void B() { var d = new TripleDESCryptoServiceProvider(); } }',
+        'class A { void B() { aes.Mode = CipherMode.ECB; } }',
+    ],
+    "csrf-disabled": [
+        "[IgnoreAntiforgeryToken]\npublic class A : PageModel { public void OnGet() { } }",
+        controller('[IgnoreAntiforgeryToken]\npublic IActionResult A() { return Ok(); }'),
+    ],
+    "old-tls": [
+        "class A { void B() { ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12"
+        " | SecurityProtocolType.Ssl3; } }",
+        ('class A { void B() { ServicePointManager.SecurityProtocol ='
+         ' SecurityProtocolType.Tls; } }'),
+    ],
+    "xxe": [
+        'class A { void B() { doc.XmlResolver = new XmlUrlResolver(); } }',
+    ],
+    "jwt-not-verified": [
+        ('class A { void B() { var p = new TokenValidationParameters {'
+         ' RequireSignedTokens = false }; } }'),
+    ],
+    "insecure-cookie": [
+        'class A { void B() { var o = new CookieOptions { HttpOnly = false }; } }',
+    ],
 }
 
 SAFE = [
+    "class A { void B() { ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12"
+    " | SecurityProtocolType.Tls13; } }",
+    controller('public IActionResult A(string u) { grid.Filter = u; return Ok(); }'),
+    controller('public IActionResult A(string p) { return Ok(Regex.IsMatch(text,'
+         ' Regex.Escape(p))); }'),
+    controller('public IActionResult A(string p) { return Ok(Regex.IsMatch(p, "^a+$")); }'),
+    controller('public IActionResult A(string u) { searcher.Filter = "(uid=a)";'
+         ' return Ok(); }'),
+    controller('public IActionResult A() {'
+         ' Response.Headers.Add("Access-Control-Allow-Origin",'
+         ' "https://example.com"); return Ok(); }'),
+    ('class A { void B() { policy.SetIsOriginAllowed(origin =>'
+         ' allowed.Contains(origin)); } }'),
+    'class A { void B() { var a = Aes.Create(); a.Mode = CipherMode.CBC; } }',
+    ('class A { void B() { ServicePointManager.SecurityProtocol ='
+         ' SecurityProtocolType.Tls12; } }'),
+    'class A { void B() { doc.XmlResolver = null; } }',
+    'class A { void B() { var o = new CookieOptions { HttpOnly = true }; } }',
     controller('public IActionResult A() { using var r = new StreamReader(Request.Body);'
                ' return Ok(); }'),
     controller('public IActionResult A(string id) { var cmd = new SqlCommand('

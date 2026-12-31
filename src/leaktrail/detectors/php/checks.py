@@ -16,7 +16,8 @@ from leaktrail.detectors.php.lexer import (
 
 # What a value is dangerous for.
 SQL, HTML, SHELL, PATH, URL, CODE = (1 << n for n in range(6))
-DANGERS = SQL | HTML | SHELL | PATH | URL | CODE
+QUERY = 1 << 24  # LDAP and XPath
+DANGERS = SQL | HTML | SHELL | PATH | URL | CODE | QUERY
 # Other facts about a value.
 SURE = 1 << 6  # nothing seems to have checked it
 RANDOM = 1 << 7  # made with a predictable random function
@@ -30,7 +31,10 @@ INPUT_STREAM = 1 << 14  # the address of the request body
 FIXED = FIXED_HOST | FIXED_PATH
 LEADING = 1 << 19  # user input comes first, so it can be a whole address
 WEB = 1 << 20  # starts with http://, but the host is not complete
-STARTS = FIXED | LOCATION | LEADING | WEB  # only true for the start of a value
+ORIGIN_HEADER = 1 << 23  # starts with the header that lets other sites read the page
+XPATH = 1 << 25  # starts like a search in XML
+# Only true for the start of a value.
+STARTS = FIXED | LOCATION | LEADING | WEB | ORIGIN_HEADER | XPATH
 INPUT = DANGERS | SURE | LEADING
 STRONG_RANDOM = 1 << 15  # also made with a safe random function
 EITHER_RANDOM = RANDOM | STRONG_RANDOM
@@ -39,7 +43,7 @@ HTML_ENCODED = 1 << 17
 IDENTIFIER = 1 << 18  # escaped as an SQL name, which is not safe inside '...'
 SQL_ESCAPED = 1 << 21  # escaped as SQL text, which is only safe inside quotes
 JSON = 1 << 22  # can still contain HTML tags
-EVERYTHING = (1 << 23) - 1
+EVERYTHING = (1 << 26) - 1
 
 _REQUEST_VARIABLES = frozenset(("_GET", "_POST", "_REQUEST", "_COOKIE"))
 _SERVER_KEYS = {
@@ -68,6 +72,9 @@ _SQL_START = re.compile(
 _HOST_START = re.compile(r"(?i)https?://[^/?#%\s]{1,253}[/?#]")
 _PATH_START = re.compile(r"/[^/\\%]|[\w.-]{1,99}[/?#]|[?#]")
 _LOCATION_HEADER = re.compile(r"(?i)\s{0,9}(?:location|refresh)\s{0,9}:\s{0,9}")
+_ORIGIN_HEADER = re.compile(r"(?i)\s{0,9}access-control-allow-origin\s{0,9}:")
+_XPATH_START = re.compile(r"\s{0,9}(?:[a-z]{1,20}\()?\.?//?[\w*:-]{1,50}[\[/]")
+_WEAK_CIPHER = re.compile(r"(?i)^(?:des[3x]?|rc2|rc4|bf)\b|-ecb$")
 _WEB_START = re.compile(r"(?i)(?:https?|ftp)://")
 _LINK_START = re.compile(r"(?i)[\s\"'](?:href|action|formaction)\s{0,5}=\s{0,5}\\?[\"']?$")
 _SCRIPT_TAG = re.compile(r"(?i)<(/?)script\b")
@@ -122,6 +129,7 @@ _ESCAPING = {
     "http_build_query": HTML | URL | PATH | SQL,
     "escapeshellarg": SHELL,
     "basename": PATH,
+    "ldap_escape": QUERY,
     "sanitize_file_name": PATH,
     **dict.fromkeys(
         ("mysqli_real_escape_string", "mysql_real_escape_string", "pg_escape_string",
@@ -172,6 +180,7 @@ _REQUEST_SENDING = frozenset(
     "curl_init fsockopen get_headers wp_remote_get wp_remote_post wp_remote_request "
     "wp_remote_head".split()
 )
+_LDAP_FUNCTIONS = frozenset("ldap_search ldap_list ldap_read".split())
 _REDIRECTING = frozenset("wp_redirect redirect".split())
 _PRINTING = frozenset("printf vprintf print_r die exit".split())
 _INCLUDING = frozenset("include include_once require require_once".split())
@@ -431,6 +440,8 @@ class _Reader:
             "filter_default", "filter_unsafe_raw", "filter_callback"
         ):  # and not a flag, such as FILTER_FLAG_ALLOW_FRACTION
             frame.filter = lowered
+        if lowered in ("libxml_noent", "libxml_dtdload"):
+            self._report("php-xxe", start, 0)
         if lowered == "json_hex_tag":
             frame.is_safe = True
         if lowered == "curlopt_url":
@@ -470,6 +481,10 @@ class _Reader:
             flags |= INPUT_STREAM
         if not frame.started:
             header = _LOCATION_HEADER.match(value)
+            if _ORIGIN_HEADER.match(value):
+                flags |= ORIGIN_HEADER
+            if _XPATH_START.match(value):
+                flags |= XPATH
             rest = value[header.end() :] if header else value
             if header:
                 flags |= LOCATION
@@ -804,7 +819,7 @@ class _Reader:
     ) -> None:
         if _is_weak_secret(operand.word, flags):
             self._report("php-weak-random", operand.start, 0)
-        flags &= ~(PASSWORD | LOCATION)
+        flags &= ~(PASSWORD | LOCATION | ORIGIN_HEADER | XPATH)
         names = operand.names or ([operand.variable] if operand.variable else [])
         for name in names:
             known = self.scope.get(name)
@@ -861,6 +876,10 @@ class _Reader:
         if self.before_last.kind == NAME:
             if name in ("curlopt_ssl_verifypeer", "curlopt_ssl_verifyhost"):
                 self._report("php-tls-check-disabled", self.before_last.start, SURE)
+        elif self.before_last.kind == STRING and name == "session.cookie_httponly" or (
+            name == "httponly" and self.last.value == "=>"
+        ):
+            self._report("php-insecure-cookie", self.before_last.start, 0)
         elif self.before_last.kind == STRING and self.last.value == "=>":
             if name in ("verify_peer", "verify_peer_name", "sslverify"):
                 self._report("php-tls-check-disabled", self.before_last.start, SURE)
@@ -899,6 +918,15 @@ class _Reader:
             return INPUT
         if name == "withoutverifying":
             self._report("php-tls-check-disabled", operand.start, SURE)
+        elif name == "createtemplate" or (
+            name == "render" and operand.receiver.lower() == "blade"
+        ):
+            self._check(CODE, "php-template-injection", operand.start, first)
+        elif name == "xpath" or (
+            name in ("query", "evaluate")
+            and (first & XPATH or "xpath" in operand.receiver.lower())
+        ):
+            self._check(QUERY, "php-xpath-injection", operand.start, first)
         elif name in _RAW_SQL_METHODS:
             self._check(SQL, "php-sql-injection", operand.start, first)
         elif name in _SQL_METHODS and (
@@ -939,6 +967,22 @@ class _Reader:
                 self._check(URL, "php-ssrf", start, first)
             if first & INPUT_STREAM:
                 return INPUT
+        elif name in _LDAP_FUNCTIONS:
+            if len(arguments) > 2:
+                self._check(QUERY, "php-ldap-injection", start, arguments[2])
+        elif name == "extract":
+            self._check(CODE, "php-variable-overwrite", start, first)
+        elif name in ("parse_str", "mb_parse_str"):
+            if len(arguments) == 1:
+                self._check(CODE, "php-variable-overwrite", start, first)
+        elif name == "mail":
+            if len(arguments) > 3 and arguments[3] & SURE:
+                self._check(CODE, "php-mail-injection", start, arguments[3])
+        elif name in ("openssl_encrypt", "openssl_decrypt"):
+            if len(frame.literals) > 1 and _WEAK_CIPHER.search(frame.literals[1] or ""):
+                self._report("php-weak-encryption", start, SURE)
+        elif name == "mcrypt_encrypt":
+            self._report("php-weak-encryption", start, SURE)
         elif name in _REQUEST_SENDING:
             self._check(URL, "php-ssrf", start, first)
         elif name == "curl_setopt":
@@ -947,6 +991,8 @@ class _Reader:
         elif name == "header":
             if frame.literals[:1] and _JSON_HEADER.match(frame.literals[0] or ""):
                 self.is_json = True
+            if first & ORIGIN_HEADER and first & URL and first & SURE:
+                self._report("php-cors-any-site", start, SURE)
             if first & LOCATION and not first & FIXED:
                 self._check(URL, "php-open-redirect", start, first)
         elif name in _REDIRECTING:

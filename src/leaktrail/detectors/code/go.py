@@ -4,9 +4,9 @@ import re
 from collections.abc import Sequence
 
 from leaktrail.detectors.code.engine import (
-    ANY, HTML, HTML_TEXT, INPUT, PASSWORD, PATH, RANDOM, REDIRECT, SHELL, SQL,
-    STRONG_RANDOM, URL, Call, Reader, Scope, Setting, Sink, Spec, Value, by_word,
-    find_symbol, is_query, split, words,
+    ANY, CODE, HTML, HTML_TEXT, INPUT, PASSWORD, PATH, QUERY, RANDOM, REDIRECT, SHELL, SQL,
+    STRONG_RANDOM, URL, Call, Reader, Risk, Scope, Setting, Sink, Spec, Value, allows_origin,
+    by_word, find_symbol, is_query, may_be, split, words,
 )
 from leaktrail.detectors.code.language import Language
 from leaktrail.detectors.code.lexer import NAME, STRING, SYMBOL, Syntax, Token
@@ -80,6 +80,19 @@ _SINKS = by_word([
                         "sha512.New().Write")),
     Sink("io.WriteString", PASSWORD, "weak-password-hash", 1, when=lambda call: (
         re.match(r"(?:md5|sha\d{1,3})\.New", call.arguments[0].path) is not None)),
+    Sink("ldap.NewSearchRequest", QUERY, "ldap-injection", ANY),
+    Sink("template.New().Parse", CODE, "template-injection"),
+    Sink("=text/template.New().Parse", CODE, "template-injection"),
+    Sink("*.Header().Set", URL, "cors-any-site", 1, when=allows_origin),
+    Sink("*.Header().Add", URL, "cors-any-site", 1, when=allows_origin),
+    Sink("@gin.Header", URL, "cors-any-site", 1, when=allows_origin),
+])
+
+_RISKS = by_word([
+    *(Risk(path, "weak-encryption")
+      for path in ("des.NewCipher", "des.NewTripleDESCipher", "rc4.NewCipher")),
+    # Reading a token without checking it is fine, as long as it is checked later.
+    Risk("*.ParseUnverified", "jwt-not-verified", may_be),
 ])
 
 _SPEC = Spec(
@@ -107,7 +120,17 @@ _SPEC = Spec(
                          "@request.URL"), _ON_THIS_SITE & ~PATH),
     },
     sinks=_SINKS,
-    settings={"InsecureSkipVerify": Setting("tls-check-disabled", ("true",))},
+    risks=_RISKS,
+    risky_names={
+        "InsecureIgnoreHostKey": "ssh-host-unchecked",
+        "UnsafeAllowNoneSignatureType": "jwt-not-verified",
+    },
+    settings={
+        "InsecureSkipVerify": Setting("tls-check-disabled", ("true",)),
+        "MinVersion": Setting(
+            "old-tls", ("tls.versionssl30", "tls.versiontls10", "tls.versiontls11")),
+        "HttpOnly": Setting("insecure-cookie", ("false",), is_sure=False),
+    },
     passing=words(
         "Sprintf Sprint Sprintln Join Split SplitN Fields TrimSpace Trim TrimPrefix "
         "TrimSuffix TrimLeft TrimRight ToLower ToUpper string byte Get Value String Bytes "
@@ -123,7 +146,7 @@ _SPEC = Spec(
         "QueryEscape": HTML | URL | PATH | SQL | REDIRECT,
         "PathEscape": HTML | URL | PATH | SQL | REDIRECT,
         "Base": PATH, "Ext": PATH,
-        "QuoteIdentifier": SQL, "QuoteLiteral": SQL, "Quote": SHELL,
+        "QuoteIdentifier": SQL, "QuoteLiteral": SQL, "Quote": SHELL, "EscapeFilter": QUERY,
     },
     checking=words("MatchString Match Contains ContainsAny HasPrefix HasSuffix EqualFold "
                    "Index IsLocal ParseIP"),
@@ -320,6 +343,12 @@ class _GoReader(Reader):
 
     def has_initializer(self, value: Value) -> bool:
         return True  # Type{...}. The header of an if or for is cut off before {
+
+    def item(self, value: Value, group: Token) -> Value:
+        if len(group.parts) == 1 and group.parts[0].kind == NAME:
+            # Looking a value up in a map is the usual way to check it.
+            self.scope.checked.add(group.parts[0].value)
+        return super().item(value, group)
 
     def primary(self, tokens: Sequence[Token], index: int) -> tuple[Value, int]:
         token = tokens[index]

@@ -86,6 +86,15 @@ The checks for risky code are not regular expressions, because they follow value
 | `php-open-redirect` | A redirect to an address from user input |
 | `php-weak-random` | A token or password made with `rand`, `uniqid` and similar |
 | `php-eval` | `eval` of text that is not fixed, without visible user input |
+| `php-variable-overwrite` | User input passed to `extract`, or to `parse_str` without a second argument |
+| `php-template-injection` | User input used as a Twig or Blade template |
+| `php-ldap-injection` | User input in a search of a directory |
+| `php-xpath-injection` | User input in a search of XML |
+| `php-mail-injection` | User input in the headers of `mail` |
+| `php-xxe` | `LIBXML_NOENT` or `LIBXML_DTDLOAD`, which let XML load outside files |
+| `php-weak-encryption` | DES, RC4, ECB and similar |
+| `php-cors-any-site` | Any site that asks is allowed to read responses |
+| `php-insecure-cookie` | A cookie that scripts can read |
 
 ### Other languages
 
@@ -96,7 +105,7 @@ The id starts with the language, such as `py-sql-injection`.
 | `sql-injection` | User input in a database query | Yes | Yes | Yes | Yes | Yes |
 | `code-injection` | User input run as code, such as with `eval` | Yes | Yes | Yes | Yes | |
 | `command-injection` | User input in a system command | Yes | Yes | Yes | Yes | Yes |
-| `template-injection` | User input used as a template, as in `render_template_string` | Yes | | | | |
+| `template-injection` | User input used as a template, as in `render_template_string` | Yes | Yes | Yes | | Yes |
 | `unsafe-deserialization` | Unsafe loading of data, such as with `pickle`, `ObjectInputStream` or `BinaryFormatter` | Yes | | Yes | Yes | |
 | `path-traversal` | User input in a file path | Yes | Yes | Yes | Yes | Yes |
 | `ssrf` | A web request to an address from user input | Yes | Yes | Yes | Yes | Yes |
@@ -108,6 +117,21 @@ The id starts with the language, such as `py-sql-injection`.
 | `weak-random` | A token or password made with predictable random numbers | Yes | Yes | Yes | Yes | Yes |
 | `eval` | `eval` of text that is not fixed, without visible user input | Yes | Yes | | | |
 | `debug-mode` | Flask started with `debug=True` | Yes | | | | |
+| `nosql-injection` | User input as an object in a MongoDB search, or in `$where` | | Yes | | | |
+| `ldap-injection` | User input in a search of a directory | Yes | | Yes | Yes | Yes |
+| `xpath-injection` | User input in a search of XML | Yes | Yes | Yes | Yes | |
+| `jndi-injection` | User input passed to `lookup` | | | Yes | | |
+| `regex-injection` | User input used as a regular expression, which can hang the server | Yes | Yes | Yes | Yes | |
+| `xxe` | An XML reader that can load outside files | Yes | Yes | Yes | Yes | |
+| `unsafe-archive` | `extractall` of a tar file without a filter | Yes | | | | |
+| `jwt-not-verified` | A sign-in token accepted without checking its signature | Yes | Yes | Yes | Yes | Yes |
+| `ssh-host-unchecked` | An SSH server accepted without checking its key | Yes | | Yes | | Yes |
+| `old-tls` | TLS before version 1.2 allowed | Yes | Yes | Yes | Yes | Yes |
+| `weak-encryption` | DES, RC4, ECB and similar | Yes | Yes | Yes | Yes | Yes |
+| `cors-any-site` | Any site that asks is allowed to read responses | Yes | Yes | Yes | Yes | Yes |
+| `csrf-disabled` | Protection against forged requests turned off | Yes | | Yes | Yes | |
+| `insecure-cookie` | A cookie that scripts can read, or that is sent without encryption | Yes | Yes | Yes | Yes | Yes |
+| `electron-unsafe-window` | An Electron window with its protections turned off | | Yes | | | |
 
 `js` stands for JavaScript and TypeScript, with or without React.
 

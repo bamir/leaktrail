@@ -125,3 +125,108 @@ fix = [
   "Check where the text comes from.",
   "Replace eval with ordinary code, such as a function, an object of choices or JSON.parse.",
 ]
+
+[[rules]]
+id = "js-xpath-injection"
+name = "XML search built from user input"
+severity = "high"
+description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
+fix = [
+  "Use a variable in the search and pass the value separately, with xpath.parse(...).select({ variables: ... }).",
+]
+
+[[rules]]
+id = "js-regex-injection"
+name = "Search pattern built from user input"
+severity = "medium"
+description = "A visitor can choose this regular expression. A crafted one can keep the server busy for a very long time."
+fix = [
+  "Escape the special characters in the value first, or use an ordinary text search such as text.includes(value).",
+]
+
+[[rules]]
+id = "js-template-injection"
+name = "User input used as a page template"
+severity = "critical"
+description = "A visitor can write template code that runs on the server, and could take it over."
+fix = [
+  "Keep templates in files, and pass user input to them as data.",
+  "If visitors must write templates, use a language without code in it, such as Mustache.",
+]
+
+[[rules]]
+id = "js-cors-any-site"
+name = "Every other site allowed to read responses"
+severity = "medium"
+description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
+fix = [
+  "Keep a list of the sites that need access, and send the header only when the Origin is on it.",
+  "If the data is public, send * instead, and do not allow credentials.",
+]
+
+[[rules]]
+id = "js-weak-encryption"
+name = "Weak encryption"
+severity = "medium"
+description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
+fix = [
+  "Use crypto.createCipheriv with aes-256-gcm and a new random IV each time.",
+  "Encrypt stored data again, because the old copy is still weak.",
+]
+
+[[rules]]
+id = "js-old-tls"
+name = "Old and unsafe version of TLS allowed"
+severity = "medium"
+description = "SSL and TLS before version 1.2 have known weaknesses, so someone on the network may be able to read or change the traffic."
+fix = [
+  "Remove the setting, or set minVersion to 'TLSv1.2' or later.",
+]
+
+[[rules]]
+id = "js-jwt-not-verified"
+name = "Sign-in token accepted without a check"
+severity = "high"
+description = "A token whose signature is not checked can be made by anyone, so a visitor could sign in as someone else."
+fix = [
+  "Use jwt.verify with the key and a fixed list of algorithms, without 'none'.",
+  "jwt.decode is fine only for tokens that are checked elsewhere.",
+]
+
+[[rules]]
+id = "js-insecure-cookie"
+name = "Cookie with a protection turned off"
+severity = "low"
+description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
+fix = [
+  "Set httpOnly to true, unless a script on the page has to read this cookie.",
+]
+
+[[rules]]
+id = "js-xxe"
+name = "XML reader that can load outside files"
+severity = "high"
+description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."
+fix = [
+  "Remove noent, so that the parser leaves entities alone.",
+]
+
+[[rules]]
+id = "js-nosql-injection"
+name = "Database search that accepts user input as an object"
+severity = "high"
+description = "If the request is parsed as JSON, a visitor can send an object such as {\"$ne\": null} instead of text, and match records without knowing the value."
+fix = [
+  "Turn the value into text first, such as String(req.body.name), or check its type.",
+  "Do not use $where with user input.",
+]
+
+[[rules]]
+id = "js-electron-unsafe-window"
+name = "Electron window with its protections turned off"
+severity = "high"
+description = "If this window ever shows a page or script from someone else, that code could take over the computer."
+fix = [
+  "Leave nodeIntegration off, and contextIsolation and webSecurity on.",
+  "Give the page only the functions it needs, with contextBridge in a preload script.",
+]

@@ -115,9 +115,59 @@ RISKY = {
         "$a = ['csrf_token' => sha1(mt_rand())];",
     ],
     "php-eval": ["eval($code);", "eval('$x = ' . $y . ';');"],
+    "php-variable-overwrite": [
+        'extract($_POST);',
+        "parse_str($_SERVER['QUERY_STRING']);",
+    ],
+    "php-mail-injection": [
+        "mail('a@example.com', 'Hi', $text, 'From: ' . $_POST['email']);",
+    ],
+    "php-ldap-injection": [
+        "ldap_search($c, 'dc=a', '(uid=' . $_POST['u'] . ')');",
+    ],
+    "php-xpath-injection": [
+        "$x->query(\"//u[@n='\" . $_GET['n'] . \"']\");",
+        '$xpath->query("//user[name=\'" . $_GET[\'n\'] . "\']");',
+        "$xml->xpath('//a[b=' . $_GET['b'] . ']');",
+    ],
+    "php-xxe": [
+        '$doc->loadXML($text, LIBXML_NOENT);',
+    ],
+    "php-weak-encryption": [
+        "openssl_encrypt($a, 'des-ede3-cbc', $key);",
+        "openssl_encrypt($a, 'AES-256-ECB', $key);",
+        "mcrypt_encrypt(MCRYPT_DES, $key, $a, 'cbc');",
+    ],
+    "php-template-injection": [
+        "$twig->createTemplate($_POST['t'])->render();",
+        "Blade::render($_GET['t']);",
+    ],
+    "php-cors-any-site": [
+        "header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_ORIGIN']);",
+        'header("Access-Control-Allow-Origin: {$_SERVER[\'HTTP_ORIGIN\']}");',
+    ],
+    "php-insecure-cookie": [
+        "setcookie('a', $b, ['httponly' => false]);",
+        "ini_set('session.cookie_httponly', 0);",
+    ],
 }
 
 SAFE = [
+    "$e = filter_var($_POST['e'], FILTER_VALIDATE_EMAIL); mail($to, 'Hi', $m, \"From: $e\");",
+    "extract(['a' => 1]);",
+    "parse_str($_SERVER['QUERY_STRING'], $values);",
+    "mail($to, 'Hi', $_POST['text'], 'From: a@example.com');",
+    ("ldap_search($c, 'dc=a', '(uid=' . ldap_escape($_POST['u'], '',"
+         " LDAP_ESCAPE_FILTER) . ')');"),
+    "$xpath->query('//user');",
+    '$doc->loadXML($text, LIBXML_NONET);',
+    "openssl_encrypt($a, 'aes-256-gcm', $key, 0, $iv, $tag);",
+    "$twig->render('a.html', ['a' => $_GET['a']]);",
+    "header('Access-Control-Allow-Origin: *');",
+    ("$o = $_SERVER['HTTP_ORIGIN']; if (in_array($o, $allowed)) {"
+         " header('Access-Control-Allow-Origin: ' . $o); }"),
+    "setcookie('a', $b, ['httponly' => true]);",
+    "ini_set('session.cookie_httponly', 1);",
     # SQL
     "$s = $pdo->prepare('SELECT * FROM a WHERE b = ?'); $s->execute([$_GET['b']]);",
     "$id = (int) $_GET['id']; $db->query(\"SELECT * FROM a WHERE id = $id\");",

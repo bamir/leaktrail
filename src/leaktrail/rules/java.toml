@@ -113,3 +113,124 @@ fix = [
   "Use java.security.SecureRandom instead of Random or Math.random.",
   "Replace values that were made the old way and are still in use.",
 ]
+
+[[rules]]
+id = "java-ldap-injection"
+name = "Directory search built from user input"
+severity = "high"
+description = "A visitor can change this LDAP search, and could sign in as someone else or read other people's records."
+fix = [
+  "Put {0} in the filter and pass the value separately, in the search method that takes filterArgs.",
+  "With Spring, build the filter with LdapQueryBuilder or LdapEncoder.filterEncode.",
+]
+
+[[rules]]
+id = "java-xpath-injection"
+name = "XML search built from user input"
+severity = "high"
+description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
+fix = [
+  "Use a variable in the search and pass the value with setXPathVariableResolver.",
+]
+
+[[rules]]
+id = "java-regex-injection"
+name = "Search pattern built from user input"
+severity = "medium"
+description = "A visitor can choose this regular expression. A crafted one can keep the server busy for a very long time."
+fix = [
+  "Pass the value through Pattern.quote, or use an ordinary text search such as text.contains(value).",
+]
+
+[[rules]]
+id = "java-template-injection"
+name = "User input used as a page template"
+severity = "critical"
+description = "A visitor can write template code that runs on the server, and could take it over."
+fix = [
+  "Keep templates in files, and pass user input to them as data.",
+  "If visitors must write templates, use a language without code in it, such as Mustache.",
+]
+
+[[rules]]
+id = "java-cors-any-site"
+name = "Every other site allowed to read responses"
+severity = "medium"
+description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
+fix = [
+  "Keep a list of the sites that need access, and send the header only when the Origin is on it.",
+  "If the data is public, send * instead, and do not allow credentials.",
+]
+
+[[rules]]
+id = "java-weak-encryption"
+name = "Weak encryption"
+severity = "medium"
+description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
+fix = [
+  "Use AES/GCM/NoPadding with a new random IV each time.",
+  "Encrypt stored data again, because the old copy is still weak.",
+]
+
+[[rules]]
+id = "java-old-tls"
+name = "Old and unsafe version of TLS allowed"
+severity = "medium"
+description = "SSL and TLS before version 1.2 have known weaknesses, so someone on the network may be able to read or change the traffic."
+fix = [
+  "Use SSLContext.getInstance(\"TLSv1.3\") or \"TLSv1.2\".",
+]
+
+[[rules]]
+id = "java-jwt-not-verified"
+name = "Sign-in token accepted without a check"
+severity = "high"
+description = "A token whose signature is not checked can be made by anyone, so a visitor could sign in as someone else."
+fix = [
+  "Use the method for signed tokens, such as parseSignedClaims, or an algorithm with a key instead of Algorithm.none().",
+]
+
+[[rules]]
+id = "java-ssh-host-unchecked"
+name = "SSH server accepted without a check"
+severity = "medium"
+description = "The program does not check which server it reached, so someone on the network could pose as the server and read or change everything sent."
+fix = [
+  "Turn host key checking on, and load the server's key from a known_hosts file.",
+]
+
+[[rules]]
+id = "java-insecure-cookie"
+name = "Cookie with a protection turned off"
+severity = "low"
+description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
+fix = [
+  "Use setHttpOnly(true) and setSecure(true), unless a script on the page has to read this cookie.",
+]
+
+[[rules]]
+id = "java-csrf-disabled"
+name = "Protection against forged requests turned off"
+severity = "medium"
+description = "Another site could make a signed-in visitor's browser send requests here. This is only safe if sign-in does not use cookies."
+fix = [
+  "Leave the protection on, unless the site signs people in with a token in a header instead of a cookie.",
+]
+
+[[rules]]
+id = "java-xxe"
+name = "XML reader that can load outside files"
+severity = "high"
+description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."
+fix = [
+  "Call setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true) on the factory first. For XMLInputFactory, set SUPPORT_DTD to false.",
+]
+
+[[rules]]
+id = "java-jndi-injection"
+name = "Lookup of a name from user input"
+severity = "critical"
+description = "A visitor can make the server load code or data from an address they choose, and could take it over."
+fix = [
+  "Do not pass user input to lookup. Choose the name from a fixed list in the code.",
+]

@@ -13,7 +13,7 @@ look is described by a subclass of Reader.
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import NamedTuple, TypeVar
 
 from leaktrail.detectors.code import lexer
 from leaktrail.detectors.code.language import TooDeep
@@ -23,7 +23,9 @@ from leaktrail.detectors.code.lexer import (
 
 # What a value is dangerous for.
 SQL, HTML, SHELL, PATH, URL, REDIRECT, CODE = (1 << n for n in range(7))
-DANGERS = SQL | HTML | SHELL | PATH | URL | REDIRECT | CODE
+REGEX = 1 << 17
+QUERY = 1 << 18  # LDAP and XPath
+DANGERS = SQL | HTML | SHELL | PATH | URL | REDIRECT | CODE | REGEX | QUERY
 # Other facts about a value.
 SURE = 1 << 7  # nothing seems to have checked it
 RANDOM = 1 << 8  # made with a predictable random function
@@ -93,6 +95,8 @@ _BEFORE_NAME = frozenset(
     "lambda from switch stackalloc checked unchecked global nonlocal del".split()
 )
 _ARROWS = ("=>", "->")
+_EQUALITY = frozenset("== != === !==".split())
+_NOTHING = frozenset("null nil None undefined true false True False".split())
 _COUNTS = frozenset("length size count Length Count len".split())
 # Empty the value if it is cast to one of these.
 NUMBERS = frozenset(
@@ -110,7 +114,7 @@ class Value:
     """What is known about one value in the code."""
 
     __slots__ = ("flags", "text", "path", "word", "literal", "names", "texts", "keys",
-                 "receiver", "accepts")
+                 "receiver", "accepts", "returns")
 
     def __init__(self, flags: int = 0) -> None:
         self.flags = flags
@@ -123,6 +127,7 @@ class Value:
         self.keys: dict[str, Value] = {}  # of an object
         self.receiver = 0  # the flags of what comes before the last dot
         self.accepts = False  # a function that always returns true
+        self.returns = ""  # what a function returns, as it is written
 
 
 class Call(NamedTuple):
@@ -160,6 +165,15 @@ class Sink(NamedTuple):
     when: Callable[[Call], bool | None] | None = None
 
 
+class Risk(NamedTuple):
+    """A call that is a problem whatever is in the values. The path is as in a Sink."""
+
+    path: str
+    rule: str
+    # Returns None if it only might be a problem, and False if it is not one.
+    when: Callable[[Call], bool | None] | None = None
+
+
 class Setting(NamedTuple):
     """An option that is dangerous with some values."""
 
@@ -169,11 +183,39 @@ class Setting(NamedTuple):
     path: str = ""  # only for calls of functions whose path contains this
 
 
-def by_word(sinks: Iterable[Sink]) -> dict[str, list[Sink]]:
-    index: dict[str, list[Sink]] = {}
-    for sink in sinks:
-        index.setdefault(re.split(r"[.=* ]", sink.path)[-1], []).append(sink)
+_Entry = TypeVar("_Entry", Sink, Risk)
+
+
+def by_word(entries: Iterable[_Entry]) -> dict[str, list[_Entry]]:
+    index: dict[str, list[_Entry]] = {}
+    for entry in entries:
+        index.setdefault(re.split(r"[.=* ]", entry.path)[-1], []).append(entry)
     return index
+
+
+def allows_origin(call: Call) -> bool:
+    """Whether this lets the site that sent the request read the response."""
+    name = call.arguments[0].literal if call.arguments else None
+    value = call.argument(1)
+    return value is not None and bool(value.flags & SURE) and (
+        (name or "").lower() == "access-control-allow-origin")
+
+
+def may_be(call: Call) -> None:
+    """For a Risk or Sink that is never certain."""
+
+
+def gets(*texts: str, argument: int = 0) -> Callable[[Call], bool]:
+    """Whether an argument is one of these texts or names, in lower case."""
+
+    def check(call: Call) -> bool:
+        value = call.argument(argument)
+        if value is None:
+            return False
+        shown = value.literal if value.literal is not None else value.text
+        return shown.lower() in texts
+
+    return check
 
 
 def is_query(call: Call) -> bool:
@@ -205,6 +247,9 @@ class Spec:
     assigned: Mapping[str, list[Sink]] = field(default_factory=dict)
     # Names that are a problem wherever they are used, and the rule for each.
     risky_names: Mapping[str, str] = field(default_factory=dict)
+    # The same for names that are only a problem in some places.
+    suspect_names: Mapping[str, str] = field(default_factory=dict)
+    risks: Mapping[str, list[Risk]] = field(default_factory=dict)
     settings: Mapping[str, Setting] = field(default_factory=dict)
     # Functions whose result still contains their input.
     passing: frozenset[str] = frozenset()
@@ -524,6 +569,8 @@ class Reader:
                     flush()
                     if word == "in":
                         self.scope.checked.update(names)
+                    elif word in _EQUALITY:
+                        self._compared(tokens, index)
                     compared = True
                     count += 1
                 elif word in _ARITHMETIC and not (word == "/" and self.keeps_division()):
@@ -611,11 +658,22 @@ class Reader:
             result.accepts = len(content) == 1 and content[0].value.lower() == "true"
             outer, self.scope = self.scope, scope
             if content:
-                self.returned(self.assignment(content), content[0].start)
+                value = self.assignment(content)
+                result.returns = value.text
+                self.returned(value, content[0].start)
             self.scope = outer
             index = len(tokens)
         self.is_handler = is_handler
         return result, index
+
+    def _compared(self, tokens: Sequence[Token], index: int) -> None:
+        """Remember that variables were compared with something, unless it is empty."""
+        around = [*tokens[max(0, index - 2) : index - 1], *tokens[index : index + 1]]
+        if len(around) == 2 and all(
+            token.kind == STRING and token.value
+            or token.kind == NAME and token.value not in _NOTHING for token in around
+        ):
+            self.scope.checked.update(t.value for t in around if t.kind == NAME)
 
     is_handler = False  # reading the arguments of something that handles requests
 
@@ -722,6 +780,8 @@ class Reader:
     def _risky_name(self, token: Token) -> None:
         if (rule := self.spec.risky_names.get(token.value)) is not None:
             self.report(rule, token.start, SURE)
+        elif (rule := self.spec.suspect_names.get(token.value)) is not None:
+            self.report(rule, token.start, 0)
 
     def name(self, name: str) -> Value:
         value = Value()
@@ -850,6 +910,8 @@ class Reader:
                     result.keys[word] = value
             else:
                 value = self.entry(part)
+                if len(part) == 1 and part[0].kind == NAME and len(result.keys) < _MAX_NAMES:
+                    result.keys[part[0].value] = value  # {name} is short for {name: name}
             result.flags |= value.flags & ~(FIXED | LOCATION)
             result.names.extend(value.names[: _MAX_NAMES - len(result.names)])
             if value.literal is not None and len(result.texts) < 5:
@@ -945,6 +1007,11 @@ class Reader:
         for sink in spec.sinks.get(word, ()):
             if _matches(sink.path, value.path):
                 self._sink(sink, call, start)
+        for risk in spec.risks.get(word, ()):
+            if _matches(risk.path, value.path):
+                is_problem = risk.when(call) if risk.when else True
+                if is_problem is not False:
+                    self.report(risk.rule, start, SURE if is_problem else 0)
         special = self.special(call, start)
         if special is not None:
             return special
@@ -970,7 +1037,7 @@ class Reader:
             names = [result.text]
         elif word in spec.escaping:
             kept |= both & ~spec.escaping[word] & (DANGERS | SURE | TEXTS)
-            if both & HTML and spec.escaping[word] == HTML and word not in _JSON:
+            if both & HTML and spec.escaping[word] & HTML and word not in _JSON:
                 kept |= ESCAPED
         elif word in spec.cleaning:
             kept |= both & (DANGERS | TEXTS)
@@ -1037,9 +1104,10 @@ class Reader:
             setting.path in path
         ):
             shown = value.literal if value.literal is not None else value.text
+            # The names are for several values joined with |.
             if shown.lower() in setting.values or (
                 value.accepts and "accepts" in setting.values
-            ):
+            ) or not shown and any(name.lower() in setting.values for name in value.names):
                 self.report(setting.rule, start, SURE if setting.is_sure else 0)
         for sink in self.spec.assigned.get(word, ()):
             if _matches(sink.path, path):

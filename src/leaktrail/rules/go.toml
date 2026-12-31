@@ -93,3 +93,79 @@ fix = [
   "Use crypto/rand instead of math/rand, such as rand.Text() from Go 1.24, or rand.Read.",
   "Replace values that were made the old way and are still in use.",
 ]
+
+[[rules]]
+id = "go-ldap-injection"
+name = "Directory search built from user input"
+severity = "high"
+description = "A visitor can change this LDAP search, and could sign in as someone else or read other people's records."
+fix = [
+  "Pass each value through ldap.EscapeFilter.",
+  "Accept only the characters that the value needs, such as letters and digits in a user name.",
+]
+
+[[rules]]
+id = "go-template-injection"
+name = "User input used as a page template"
+severity = "high"
+description = "A visitor can write template code that runs on the server, and could read any data given to the template."
+fix = [
+  "Use a fixed template, and pass user input to Execute as data.",
+]
+
+[[rules]]
+id = "go-cors-any-site"
+name = "Every other site allowed to read responses"
+severity = "medium"
+description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
+fix = [
+  "Keep a list of the sites that need access, and send the header only when the Origin is on it.",
+  "If the data is public, send * instead, and do not allow credentials.",
+]
+
+[[rules]]
+id = "go-weak-encryption"
+name = "Weak encryption"
+severity = "medium"
+description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
+fix = [
+  "Use crypto/aes with cipher.NewGCM and a new random nonce each time.",
+  "Encrypt stored data again, because the old copy is still weak.",
+]
+
+[[rules]]
+id = "go-old-tls"
+name = "Old and unsafe version of TLS allowed"
+severity = "medium"
+description = "SSL and TLS before version 1.2 have known weaknesses, so someone on the network may be able to read or change the traffic."
+fix = [
+  "Remove MinVersion, or set it to tls.VersionTLS12 or later.",
+]
+
+[[rules]]
+id = "go-jwt-not-verified"
+name = "Sign-in token accepted without a check"
+severity = "high"
+description = "A token whose signature is not checked can be made by anyone, so a visitor could sign in as someone else."
+fix = [
+  "Use jwt.Parse with a function that returns the key, and jwt.WithValidMethods.",
+  "ParseUnverified is fine only for tokens that are checked elsewhere.",
+]
+
+[[rules]]
+id = "go-ssh-host-unchecked"
+name = "SSH server accepted without a check"
+severity = "medium"
+description = "The program does not check which server it reached, so someone on the network could pose as the server and read or change everything sent."
+fix = [
+  "Use knownhosts.New from golang.org/x/crypto/ssh/knownhosts, or ssh.FixedHostKey.",
+]
+
+[[rules]]
+id = "go-insecure-cookie"
+name = "Cookie with a protection turned off"
+severity = "low"
+description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
+fix = [
+  "Set HttpOnly to true, unless a script on the page has to read this cookie.",
+]
