@@ -328,6 +328,9 @@ class Reader:
         self.found: list[tuple[int, str, bool]] = []
         self.scope = Scope()
         self.blocks = [0]  # where each open block starts
+        # What each block replaced. It comes back when the block ends, because
+        # the block may be skipped.
+        self.replaced: list[dict[tuple[Scope, str], tuple[int, str, int, bool]]] = [{}]
         self.depth = 0
 
     def find(self, text: str) -> list[tuple[int, str, bool]]:
@@ -346,20 +349,35 @@ class Reader:
         """Read one statement, and return where the next one starts."""
         raise NotImplementedError
 
+    def _begin(self, start: int) -> None:
+        self.blocks.append(start)
+        self.replaced.append({})
+
+    def _end(self) -> None:
+        self.blocks.pop()
+        for (scope, name), (flags, path, start, was_checked) in self.replaced.pop().items():
+            new = scope.values.get(name)
+            if new is not None:
+                flags = _either(flags, new[0])
+                path = new[1] or path
+            scope.values[name] = (flags, path, start)
+            if was_checked:
+                scope.checked.add(name)
+
     def nested(self, group: Token) -> None:
         """Read a block that may not run, such as that of an if."""
-        self.blocks.append(group.start)
+        self._begin(group.start)
         self.block(group.parts)
-        self.blocks.pop()
+        self._end()
 
     def optional(self, tokens: Sequence[Token], index: int) -> int:
         """Read one statement that may not run, such as that of an if without braces."""
         if index >= len(tokens) or tokens[index].is_group("{"):
             return index
         self._enter()
-        self.blocks.append(tokens[index].start)
+        self._begin(tokens[index].start)
         end = max(index + 1, self.statement(tokens, index))
-        self.blocks.pop()
+        self._end()
         self.depth -= 1
         return end
 
@@ -367,9 +385,9 @@ class Reader:
         """Read the body of a function or class with its own variables."""
         self._enter()
         outer, self.scope = self.scope, scope
-        self.blocks.append(start)
+        self._begin(start)
         self.block(tokens)
-        self.blocks.pop()
+        self._end()
         self.scope = outer
         self.depth -= 1
 
@@ -484,11 +502,12 @@ class Reader:
             self.report("weak-random", start, 0)
         flags &= ~(PASSWORD | LOCATION)
         known = self.scope.values.get(name)
-        if known is not None and (is_kept or known[2] < self.blocks[-1]):
-            # The old value is still there if this part is skipped.
-            flags = (known[0] | flags) & ~FIXED | known[0] & flags & FIXED
-            path = path or known[1]
+        if known is not None and is_kept:
+            flags, path, start = _either(known[0], flags), path or known[1], known[2]
         else:
+            if known is not None and known[2] < self.blocks[-1]:
+                self.replaced[-1].setdefault(
+                    (self.scope, name), (*known, name in self.scope.checked))
             self.scope.checked.discard(name)
         self.scope.values[name] = (flags, path, start)
 
@@ -1114,6 +1133,11 @@ class Reader:
                 self._sink(sink, Call(self.name(word), [value], {}), start)
         if word and path == word and _is_weak_secret(word, value.flags):
             self.report("weak-random", start, 0)
+
+
+def _either(first: int, second: int) -> int:
+    """The flags of a value that is one of these two."""
+    return (first | second) & ~FIXED | first & second & FIXED
 
 
 def _matches(pattern: str, path: str) -> bool:

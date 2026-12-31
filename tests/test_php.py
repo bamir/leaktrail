@@ -67,6 +67,12 @@ RISKY = {
         "curl_setopt_array($c, [CURLOPT_POST => 1, CURLOPT_URL => $_POST['u']]);",
     ],
     "php-xss": [
+        # A value cleaned inside a block is still dangerous after it.
+        "$v = $_GET['a']; if ($b) { $v = esc_attr($v); } echo \"<b>$v</b>\";",
+        "$v = $_GET['a']; if ($b) { if ($c) { $v = 'x'; } $v = 'y'; } echo \"<b>$v</b>\";",
+        "$v = 'x'; if ($b) { $v = $_GET['a']; } echo \"<b>$v</b>\";",
+        "$a = array_map('trim', $_POST['a']); foreach ($a as $b) { echo '<b>' . $b; }",
+        "function a() { header('Content-Type: text/plain'); } function b() { echo $_GET['a']; }",
         "?><a href=\"<?= htmlspecialchars($_GET['u']) ?>\"><?php",
         "echo '<a class=\"b\" href=\"' . htmlspecialchars($_GET['u']) . '\">';",
         "echo \"<a href='\" . esc_attr($_GET['u']) . \"'>\";",
@@ -153,6 +159,13 @@ RISKY = {
 }
 
 SAFE = [
+    "$v = $_GET['a']; if ($v != 's') { $v = esc_attr($v); echo \"<i title='$v'>x</i>\"; }",
+    "$v = $_GET['a']; if ($b) { $v = 'x'; } $v = 'y'; echo \"<b>$v</b>\";",
+    "$a = array_map('intval', $_POST['a']); foreach ($a as $b) { echo '<b>' . $b; }",
+    "header('Content-Type: text/plain'); echo $_SERVER['REQUEST_URI'];",
+    "$key = md5($this->password . $iv);",
+    "$key = md5($this->password . substr($iv, 0, 8));",
+    "$defaults = ['Domain' => null, 'HttpOnly' => false];",
     "$e = filter_var($_POST['e'], FILTER_VALIDATE_EMAIL); mail($to, 'Hi', $m, \"From: $e\");",
     "extract(['a' => 1]);",
     "parse_str($_SERVER['QUERY_STRING'], $values);",

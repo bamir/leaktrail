@@ -50,6 +50,7 @@ Git stores identical file content only once, as an object called a blob. LeakTra
 - A value under a name such as `token` or `secret` needs at least 12 characters and a digit, because those names are common in ordinary code.
 - Values with spaces are ignored, because they are almost always sentences.
 - Values without quotes are only checked in configuration files and connection strings.
+- Lists that PHP has stored as text, such as `s:6:"apiKey";s:32:"...";` in a cache file or a database copy, are checked as well.
 
 **False alarm filters.** Placeholders such as `changeme` and `your-key-here`, references to environment variables, file paths, web addresses and version numbers are filtered out. Letting the user allow specific values is planned with the baseline file in milestone 6.
 
@@ -102,6 +103,8 @@ This step reads only the files at `HEAD`. Their contents come from the same sing
 | C# | `.cs` |
 | Go | `.go` |
 
+JavaScript files that are mostly very long lines, such as the output of webpack, are left out too.
+
 Minified files (`.min.js`), type declarations (`.d.ts`) and some generated files (`.pb.go`, `.designer.cs`, `.g.cs`, `.generated.cs`) are left out, because nobody edits them by hand.
 
 After the checks, `git blame` finds the commit that last changed each line. Changes to spaces are ignored. This is often the commit that introduced the problem, but not always, so reports say "last changed".
@@ -128,6 +131,8 @@ To add a language, write such a file and its rules, and add it to `LANGUAGES` in
 ### Confidence and limits
 
 **Confidence** is low when something seems to have checked the value first, such as `in_array` or `preg_match`, and for checks that are often false alarms.
+
+A value that is cleaned inside a block, such as that of an `if`, counts as clean until the block ends. After that it may be either, because the block can be skipped.
 
 **Known limits**
 
