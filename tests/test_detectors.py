@@ -115,6 +115,10 @@ def test_likely_password_is_found(name, text, secret):
         'token = "/run/secrets/token1"',
         'token = "https://auth.internal/v2/token"',
         '"js-tokens": "^4.0.0 || ^5.0.0 || ^6.0.0"',
+        'parse-passwd: "npm:^1.0.0"',
+        '"@octokit/auth-token": "npm:@octokit/auth-token@^2.4.4"',
+        "DB_PASSWORD:\n  from_secret: database_password_1\n",
+        'git clone "https://$$env:GITHUB_TOKEN_1@github.com/a/b"',
         'password_field = "login-form-2-pwd!"',
         'password = "$user[0]:$user[1]"',
         'password = "input[type=password1]"',
@@ -148,6 +152,21 @@ def test_likely_password_is_found(name, text, secret):
 def test_false_alarm_is_filtered(text):
     assert found(text, "settings.py") == []
     assert found(text, "settings.yml") == []
+
+
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ('password: "npm:', '"'),
+        ("secret: ", "\n"),
+        ("not_from_secret_key: ", "\n"),
+        ("https://env:", "@github.com/a/b"),
+    ],
+)
+def test_value_that_only_resembles_a_false_alarm_is_found(before, after):
+    value = "Tr0ub4" + "dor-3xyz"
+    secrets = [secret for _, secret in found(before + value + after, "ci.yml")]
+    assert [secret.removeprefix("npm:") for secret in secrets] == [value]
 
 
 def test_password_in_a_basic_authorization_header_is_found():

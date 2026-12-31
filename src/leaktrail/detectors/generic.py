@@ -81,6 +81,9 @@ _HARMLESS_TAIL = re.compile(
     r"|(?:^|[_.-])id$|I[dD]$"
 )
 
+# "from_secret: name" in Drone says which stored secret to use.
+_FROM_SECRET = re.compile(r"(?i:from_secret)(?![A-Za-z0-9_.-])")
+
 # Words such as "newpassword" or "required" say something about a password.
 _ABOUT_PASSWORDS = re.compile(
     r"(?i:pass|pwd|secret|token|^(?:string|boolean|disabled|enabled|encrypted|"
@@ -208,6 +211,8 @@ def _apply(
     """Yield the start and end of each likely secret, in order."""
     for found in _matches(pattern, text, starts):
         if _HARMLESS_TAIL.search(found["tail"]):
+            continue
+        if _FROM_SECRET.match(text, max(0, found.start() - len("from_"))):
             continue
         group = next(
             name
