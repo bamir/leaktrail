@@ -4,6 +4,25 @@ The rules for known secret types are in [`src/leaktrail/rules/known.toml`](../sr
 
 Likely passwords are found by code instead of a rule, in `src/leaktrail/detectors/generic.py`.
 
+## Secret types
+
+There are 90 rules for known formats:
+
+| Area | Services |
+|---|---|
+| Cloud and hosting | AWS, Amazon Bedrock, Google, Azure, Microsoft Entra, DigitalOcean, Cloudflare, Heroku, Vercel, Netlify, Fly.io, OpenShift |
+| Code and packages | GitHub, GitLab, Bitbucket, Azure DevOps, npm, PyPI, RubyGems, NuGet, crates.io, Docker Hub, JFrog Artifactory, Buildkite, SonarQube |
+| Infrastructure and secret stores | HashiCorp Vault, HCP Terraform, Pulumi, Doppler, 1Password, age, Tailscale |
+| Databases and data | Supabase, PlanetScale, Neon, Databricks, Airtable, Pinecone |
+| AI | OpenAI, Anthropic, Hugging Face, Groq, xAI, Perplexity, OpenRouter, Replicate, LangSmith, Tavily |
+| Payments and shops | Stripe, Square, Shopify, Shippo |
+| Messages and email | Slack, Discord, Telegram, Microsoft Teams, Twilio, SendGrid, Mailchimp, Mailgun, Brevo, Resend |
+| Monitoring | Grafana, Sentry, New Relic, Dynatrace, PostHog |
+| Work tools | Atlassian, Notion, Asana, Figma, Linear, HubSpot, Dropbox, Contentful, Mapbox, Facebook, Postman |
+| Any service | Private keys, also when encoded in base64, JSON Web Tokens, passwords in addresses |
+
+Some services also have keys without a recognizable format. Those are found only when they are stored under a name such as `api_key` or `secret`.
+
 ## Example
 
 Rules are written in TOML. This one describes a made-up provider:
@@ -41,6 +60,7 @@ fix = [
 
 - Base the format on the provider's own documentation, and link to it in the pull request.
 - Match as narrowly as the format allows.
+- If the prefix is short enough to appear in ordinary encoded data, such as `EAAA`, also ask for a quote, `=` or `:` right before it.
 - Avoid nested repeats such as `(a+)+`, which can make matching hang.
 - Make sure the fix steps end with the old secret no longer working.
 - Leave out taking the secret from the code and cleaning the history. The HTML report adds those steps to every finding.

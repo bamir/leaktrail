@@ -11,7 +11,7 @@ Each milestone should be useful by itself. There are no fixed dates.
 ## 1. History reader and secret detection
 
 - [x] Read every unique file version from all branches and tags
-- [x] Rules for about 25 well-known secret types
+- [x] Rules for about 25 well-known secret types, later extended to 90 rules
 - [x] Generic password detection with randomness scoring
 - [x] False alarm filters
 

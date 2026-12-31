@@ -37,9 +37,35 @@ def test_similar_value_is_not_found(rule_id, text, secret):
     elif rule_id == "private-key":
         similar = text.replace("PRIVATE", "PUBLIC")
     else:
-        similar = text.replace(secret, secret[: len(secret) // 6])
+        similar = text.replace(secret, secret[: min(len(secret) // 6, 60)])
     assert similar != text
     assert rule_id not in [match_id for match_id, _ in found(similar)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A certificate is public. Only its first characters are those of a key.
+        "tls.crt: " + fakes.encoded_pem("CERTIFICATE"),
+        "key: " + fakes.encoded_pem("PUBLIC KEY"),
+        # Lines of encoded files can start like a token by chance.
+        "  EAAA" + fakes.chars(fakes.ALPHANUMERIC, 60),
+        "EAAC" + fakes.chars(fakes.ALPHANUMERIC, 180),
+        # Part of a longer value.
+        "x = 'A" + "oy2" + fakes.chars(fakes.LOWER, 43) + "'",
+        "x = '" + fakes.chars(fakes.ALPHANUMERIC, 90) + "AZ" + "DO" + "ab12'",
+        # Names and hashes that start like a token.
+        "cio = communicationInterfaceOptionsManager",
+        "image@sha256:" + fakes.chars(fakes.LOWER_HEX, 64),
+        "class=key-" + fakes.chars(fakes.LOWER_HEX, 12),
+        "https://discord.com/api/webhooks/123456789123456789/messages",
+        "re_compile_pattern_" + "with_a_long_name",
+        "hvs.get_all_of_the_values_in_this_list",
+        "pat-na1-region-name",
+    ],
+)
+def test_value_that_starts_like_a_token_is_not_found(text):
+    assert found(text) == []
 
 
 def test_a_real_openssh_key_is_found(tmp_path):

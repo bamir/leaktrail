@@ -8,7 +8,7 @@ Compared with Gitleaks 8.30.0, using its default settings.
 
 ### Sample repository with fake secrets
 
-`python tests/sample_repo.py NEW_FOLDER` builds a repository with 58 fake secrets: 45 deleted, 11 in the current code, one only on a side branch and one only on a tag.
+`python tests/sample_repo.py NEW_FOLDER` built a repository with 58 fake secrets at the time: 45 deleted, 11 in the current code, one only on a side branch and one only on a tag.
 
 | | Found | Missed |
 |---|---|---|
@@ -29,7 +29,7 @@ The published source of 23 open-source packages, including Django, SQLAlchemy, A
 55 of the places Gitleaks reported are not in LeakTrail's results. Going through them:
 
 - 34 come from Gitleaks' generic rule. Most are ordinary code, such as `key=attributes.PASSIVE_NO_INITIALIZE`. A few are test values under names LeakTrail does not check, such as `tenant_key` and `resource_key`.
-- 21 are private keys or JSON Web Tokens. They are copies of a file LeakTrail had already reported under another path, incomplete examples in documentation, made-up keys such as `AAAA...`, or code that only mentions the header of a key. **One is a real gap:** a private key that was itself encoded in base64.
+- 21 are private keys or JSON Web Tokens. They are copies of a file LeakTrail had already reported under another path, incomplete examples in documentation, made-up keys such as `AAAA...`, or code that only mentions the header of a key. **One was a real gap:** a private key that was itself encoded in base64. It is found since the rules were extended.
 
 LeakTrail's own findings are mostly test passwords and documentation examples:
 
@@ -72,3 +72,9 @@ They reported 43 lines, 18 with high and 25 with low confidence. Not all were re
 **What they miss.** Practice projects with weaknesses on purpose show the main limit. In NodeGoat, DVNA, Juice Shop and the Docker labs of PyGoat, LeakTrail found many of the weaknesses that stay inside one function, such as `eval` of a form field and SQL built from a login. In GoVWA it found only one, because that project passes user input to other functions before using it.
 
 False alarms that this test led to fixing include `StreamReader` reading the body of a request, a page address that was only changed and not replaced, and values cleaned by a class such as `HTMLFilter`.
+
+## More secret types, December 2026
+
+62 rules were added. Only these new rules were run on the current files of n8n, Django, Ansible, LangChain and the Python SDK of Sentry: 29,264 files, without their history. They reported nothing, so they add no false alarms there. This does not show what they miss. No other scanner was run this time.
+
+The formats come from the documentation of the providers where they publish one, and otherwise from public lists of secret formats. For a few types, only the prefix is documented, so the rule accepts a range of lengths. The rules were tested with made-up keys, not with real ones.
