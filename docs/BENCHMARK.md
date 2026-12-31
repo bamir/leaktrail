@@ -50,6 +50,20 @@ LeakTrail misses these on purpose or for lack of a sign that they are secret:
 
 Before this comparison, LeakTrail found 25% in the projects that were only measured, with 242 harmless values. To repeat it, see `benchmark/fetch_creddata.py` and `benchmark/compare.py`.
 
+## Three scanners on whole histories, January 2027
+
+The same versions, on the full history of five public projects. Nobody marked what is real here, so this shows how long a scan takes and how much there is to read. The files are those in which a scanner reported something, in any version.
+
+| Project | Commits | Text in all versions | LeakTrail | Gitleaks | Betterleaks |
+|---|---|---|---|---|---|
+| gin | 2,137 | 0.1 GB | 37 s, 5 files | 7 s, 4 files | 2 s, 5 files |
+| redis-py | 3,793 | 0.6 GB | 19 s, 18 files | 3 s, 8 files | 1 s, 35 files |
+| Laravel framework | 44,101 | 1.8 GB | 37 s, 38 files | 64 s, 12 files | 80 s, 74 files |
+| Bitwarden server | 14,544 | 1.5 GB | 540 s, 136 files | 78 s, 86 files | 9 s, 196 files |
+| Jenkins | 41,634 | 2.5 GB | 54 s, 172 files | 15 s, 22 files | 87 s, 239 files |
+
+**Do not read the times as exact.** They come from one laptop that was doing other work, and LeakTrail took several times as long for the same work at another moment. LeakTrail was slower than Gitleaks in four of the five projects. It reads every version of a file as a whole, while the others read only the changes. Bitwarden is a password manager, so its texts are full of the names that LeakTrail has to look at more closely.
+
 ## Milestone 1, December 2026
 
 Compared with Gitleaks 8.30.0, using its default settings.
