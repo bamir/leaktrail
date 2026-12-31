@@ -31,6 +31,7 @@ Each entry in `findings` has:
 | `still_present` | `true` if it is in the files at `HEAD`, `false` if it is only in the history, `null` if unknown |
 | `introduced` | The first appearance: `commit`, `author`, `email`, `date` (ISO 8601) and `exact`. `null` if unknown |
 | `locations` | Every place it was found: `kind`, `path`, `line`, `object_id`, `commit` and `still_present` |
+| `in_tests` | `true` if every place is in tests, documentation or examples. The severity can then be lower than that of the rule |
 
 - `exact` is `false` when older history is missing. The secret may then have been added before that commit, so `author` and `email` are `null`.
 - `introduced.commit` is `null` when the secret is only in a tag message. The author is then whoever made the tag.
@@ -46,6 +47,7 @@ Each entry in `code_findings` has:
 | `path`, `line` | Where the code is at `HEAD` |
 | `object_id` | The file version |
 | `last_changed` | The commit that last changed the line, with the same fields as `introduced`. `null` if unknown |
+| `in_tests` | `true` if the file is in tests, documentation or examples. The severity is then one level lower than that of the rule |
 
 The code itself is not included, because the line could contain a secret.
 

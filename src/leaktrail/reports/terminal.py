@@ -1,6 +1,6 @@
 """Plain text report for the terminal."""
 
-from leaktrail.findings import Location
+from leaktrail.findings import CodeFinding, Finding, Location
 from leaktrail.reports import wording
 from leaktrail.reports.wording import escape as escape
 from leaktrail.scanner import ScanResult
@@ -23,6 +23,7 @@ def render(result: ScanResult) -> str:
             f"{_STATUS[finding.still_present]}",
             f"  {wording.origin(finding.introduced)}",
             *_places(finding.locations),
+            *_in_tests(finding, "only found"),
             f"  rule: {finding.rule_id}, confidence: {finding.confidence}",
             "",
         ]
@@ -32,6 +33,7 @@ def render(result: ScanResult) -> str:
             f"  {wording.escape(finding.path)}:{finding.line}",
             f"  {finding.description}",
             f"  {wording.origin(finding.last_changed, 'line last changed')}",
+            *_in_tests(finding, "this file is"),
             f"  rule: {finding.rule_id}, confidence: {finding.confidence}",
             "",
         ]
@@ -100,6 +102,10 @@ def render_staged(result: StagedResult) -> str:
             "If all of these are false alarms, commit with: git commit --no-verify",
         ]
     return "\n".join(lines)
+
+
+def _in_tests(finding: Finding | CodeFinding, start: str) -> list[str]:
+    return [f"  {start} in tests, documentation or examples"] if finding.in_tests else []
 
 
 def _places(locations: tuple[Location, ...]) -> list[str]:

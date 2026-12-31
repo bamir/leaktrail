@@ -13,4 +13,4 @@ def test_version(capsys):
 
 def test_help_says_the_tool_is_not_finished(capsys):
     assert main([]) == 0
-    assert "Early development" in capsys.readouterr().out
+    assert "Not released yet" in capsys.readouterr().out
