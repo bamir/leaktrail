@@ -109,6 +109,9 @@ The HTML report has two more protections:
 - A pattern runs only if the text contains certain plain words.
 - Each line counts once. The same code in several files or file versions is one finding.
 - A line that is only a comment is ignored.
+- A copy in a file for people to read does not count as still being there.
+- git gives one path for each file version. If the newest copy of some code is in a file for
+  people to read, such as a `.txt`, an older copy under another name is not checked.
 
 **Where it is now.** The context step tells who added the code and when, as for secrets. `git ls-tree` then lists the last commit of every local branch, and of every branch of a server as it was last fetched. Branches with the same files are read once. This runs only when something was found. Code that only a tag or a stash has counts as history.
 
@@ -230,7 +233,7 @@ This step runs only with `--check-dependencies`. It is the only part of LeakTrai
 | Finding | Recognized by |
 |---|---|
 | Secret | Rule, file version and line of any place where it was found. A file version never changes and stays in the history, so an old secret is still recognized after its file is edited, moved or copied |
-| Malicious code | The same as a secret |
+| Malicious code | The same as a secret, so a copy of known code stays hidden, but other data to decode is new. If that data is in a variable elsewhere in the file, a change of it is not noticed. Findings about a whole file, such as scrambled JavaScript, are shown again after any change to that file |
 | Risky code | Rule, path and the commit that last changed the line. Adding lines above it changes nothing, but editing the line makes it a new finding |
 | Dependency | Name, version and all its weaknesses. A weakness published later makes it a new finding |
 

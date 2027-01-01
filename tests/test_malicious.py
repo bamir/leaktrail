@@ -49,7 +49,8 @@ def test_a_line_counts_once():
 @pytest.mark.parametrize("path, piece", [
     ("x.php", "<?php "), ("x.php", clean("<?php $a = $_PO~ST['a']; ")), ("x.php", "'a'.'b'."),
     ("x.php", clean("<?php ev~al(base64_~decode(")), ("x.php", "<?php $_GET" + "[a]" * 9),
-    ("x.php", "<?php `{$_GET"), ("x.php", "<?php eval(" + "@" * 50 + "$_GET"),
+    ("x.php", "<?php `{$_GET"), ("x.php", "<?php ev~al(" + "@" * 50 + "$_GET"),
+    ("x.js", clean("ev~al(at~ob(\n")),
     ("x.js", "eval(((("), ("x.js", "fetch(a).then(Function( axios."), ("x.js", ";" + " " * 200),
     ("x.js", "_0x1a2b "), ("x.js", "JSON.stringify(process.env) "), ("x.js", '"\\x41a"+'),
     ("x.py", "exec(a.b.c."), ("x.sh", "curl http://1.1.1.1 "), ("x.sh", "cu~rl `en~v .ssh/id_ "),
@@ -224,6 +225,63 @@ def test_baseline(repo, tmp_path, capsys):
     capsys.readouterr()
     assert main(options) == 1
     assert "Cryptocurrency miner" in capsys.readouterr().out
+
+
+def test_baseline_does_not_hide_other_code_of_the_same_kind(repo, tmp_path):
+    baseline = tmp_path / "baseline.json"
+    options = ["scan", str(repo.path), "--baseline", str(baseline), "--fail-on", "low"]
+    # Data that is decoded, on the same line and on the next one
+    for number, gap in enumerate(("", "\n" + " " * 4)):
+        code = clean("const a = ev~al(at~ob(") + gap + "'{}'))\n"
+        repo.write(f"{number}.js", code.format(f"b25l{number}"))
+        repo.commit("Add")
+        main(["scan", str(repo.path), "--write-baseline", str(baseline)])
+        assert main(options) == 0
+        repo.write(f"{number}.js", code.format(f"dHdv{number}"))
+        repo.commit("Change")
+        assert main(options) == 1
+    # A scrambled file is one finding, but is shown again after a change.
+    code = clean("var _~0x1a2b = 1;" + "_~0x1a2b();" * 20)
+    repo.write("s.js", code)
+    repo.commit("Add")
+    main(["scan", str(repo.path), "--write-baseline", str(baseline)])
+    assert main(options) == 0
+    repo.write("s.js", code + "more();")
+    repo.commit("Change")
+    assert main(options) == 1
+
+
+def test_a_copy_in_a_document_is_not_malicious_code(repo):
+    main_branch = repo.git("branch", "--show-current").strip()
+    repo.git("checkout", "-q", "-b", "notes")
+    repo.write("copy.txt", ADDRESS)
+    commit_as(repo, "Ana", 2)
+    repo.git("checkout", "-q", main_branch)
+    repo.write("a.js", ADDRESS)
+    repo.write("copy.txt", ADDRESS)
+    added = commit_as(repo, "Ben", 3)
+    finding = only(scan(repo.path))
+    assert finding.branches == (main_branch,)
+    assert [place.path for place in finding.locations] == ["a.js"]
+    assert finding.introduced.commit == added
+
+
+def test_more_code_on_the_same_line_is_new():
+    def same(text):
+        return [suspicion.same for suspicion in malicious.find(clean(text), "x.js")]
+
+    one, two = "ev~al(at~ob('b25l'));", "ev~al(at~ob('dHdv'));"
+    assert same(one) != same(two)
+    assert same(one) != same(one + two)
+    assert same("a(); " + one + " b();") == same(one)
+    assert same("ev~al(at~ob(\n'a' +\n'b'));") != same("ev~al(at~ob(\n'a' +\n'c'));")
+
+
+def test_guidance_about_secrets_comes_after_the_malicious_code(repo):
+    repo.write("a.json", MINER)
+    repo.commit("Add")
+    page = html.render(scan(repo.path))
+    assert page.index('id="malicious-1"') < page.index("No secrets were found")
 
 
 def test_several_processes_find_the_same(repo, monkeypatch):

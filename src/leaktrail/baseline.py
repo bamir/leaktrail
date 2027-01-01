@@ -8,6 +8,7 @@ version never changes, and stays in the history when the file is edited.
 import json
 from collections import Counter
 
+from leaktrail.detectors.malicious import WHOLE_FILE
 from leaktrail.findings import CodeFinding, DependencyFinding, Finding, MaliciousFinding
 from leaktrail.scanner import ScanResult
 
@@ -99,8 +100,10 @@ def hide_known(result: ScanResult, text: str) -> None:
 
 
 def _is_known(finding: Finding | MaliciousFinding, places: set[tuple[str, str, int]]) -> bool:
-    # One place is enough. The others are copies of the same thing.
-    return any(
+    # One place is enough, because the others are copies of the same thing. Only
+    # for findings about a whole file, every version has to be known.
+    enough = all if finding.rule_id in WHOLE_FILE else any
+    return enough(
         (finding.rule_id, place.object_id, place.line) in places
         for place in finding.locations
     )

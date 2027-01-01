@@ -9,8 +9,8 @@ repeats, so that a crafted file cannot make matching hang.
 import json
 import re
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
-from functools import cache
+from dataclasses import dataclass, replace
+from itertools import islice
 
 from leaktrail.detectors.code.language import CodeRule, _load
 
@@ -37,7 +37,14 @@ _SHELL_NAMES = ("dockerfile", "makefile", "jenkinsfile", "containerfile")
 # Text for people. It can describe an attack without being one.
 _DOCUMENTS = frozenset("md mdx rst adoc txt csv po pot patch diff log".split())
 _PHP_START = re.compile(r"<\?php\b", re.IGNORECASE)
-_INTERPRETER = re.compile(r"#![^\n]{0,80}?(python|node|php|sh)\b")
+_INTERPRETER = re.compile(r"#![^\n]{0,80}?(python|node|php|sh)(?:js)?[\d.]{0,8}(?!\w)")
+
+
+_BRACKETS = re.compile(r"[();\n]")
+_MAX_BRACKETS = 5_000  # that are followed to find the end of a statement
+
+# These describe a whole file. Any change to it can bring something new.
+WHOLE_FILE = frozenset({"mal-php-in-image", "mal-scrambled-code", "mal-invisible-text"})
 
 
 def rules() -> dict[str, CodeRule]:
@@ -73,20 +80,39 @@ def find(text: str, path: str) -> list[Suspicion]:
         return []
     lowered = text.lower()
     found: dict[int, Suspicion] = {}
-    for suspicion in _all(text, lowered, path, kinds):
+    spans: dict[int, list[tuple[int, int]]] = {}
+    for suspicion, match in _all(text, lowered, path, kinds):
         # The start of the line, so that each line counts once. Earlier checks
         # describe a problem better, so they win.
-        found.setdefault(text.rfind("\n", 0, suspicion.start), suspicion)
+        line = text.rfind("\n", 0, suspicion.start)
+        found.setdefault(line, suspicion)
+        if match:
+            # All of the suspicious code on the line, each part once. Without the
+            # data that is decoded, a baseline would hide other code.
+            known = spans.setdefault(line, [])
+            if not any(start <= match.start() and match.end() <= end for start, end in known):
+                known.append((match.start(), _statement_end(text, match)))
         if len(found) == _MAX_FOUND:
             break
-    return sorted(found.values(), key=lambda suspicion: suspicion.start)
+    return [
+        replace(suspicion, same="\n".join(
+            re.sub(r"\s+", "", text[start:end]) for start, end in sorted(spans[line])
+        )) if suspicion.same == "" else suspicion
+        for line, suspicion in sorted(found.items())
+    ]
+
+
+def is_document(path: str) -> bool:
+    """True for text that people read, and that nothing runs."""
+    _, dot, suffix = path.rpartition("/")[2].lower().rpartition(".")
+    return bool(dot) and suffix in _DOCUMENTS
 
 
 def kinds_of(text: str, path: str) -> frozenset[str]:
-    name = path.rpartition("/")[2].lower()
-    stem, dot, suffix = name.rpartition(".")
-    if dot and suffix in _DOCUMENTS:
+    if is_document(path):
         return frozenset()
+    name = path.rpartition("/")[2].lower()
+    suffix = name.rpartition(".")[2]
     kinds = set()
     if suffix in _BY_SUFFIX:
         kinds.add(_BY_SUFFIX[suffix])
@@ -103,33 +129,58 @@ def kinds_of(text: str, path: str) -> frozenset[str]:
     return frozenset(kinds)
 
 
-def _all(text: str, lowered: str, path: str, kinds: frozenset[str]) -> Iterator[Suspicion]:
+def _all(text: str, lowered: str, path: str, kinds: frozenset[str]) -> Iterator[
+    tuple[Suspicion, re.Match[str] | None]
+]:
+    """Yield suspicions, with a match if its code decides what is the same finding."""
     name = path.rpartition("/")[2].lower()
     if IMAGE in kinds and (run := _PHP_START.search(text)):
-        yield Suspicion("mal-php-in-image", run.start(), True, None)
+        yield Suspicion("mal-php-in-image", run.start(), True, None), None
     for check in _CHECKS:
         if kinds & check.kinds and _has_words(text, lowered, check.words):
             for number, match in enumerate(check.find(text)):
                 if number == _MAX_TRIED:
                     break
                 if not _in_comment(text, match.start()):
-                    same = re.sub(r"\s+", "", match.group())
-                    yield Suspicion(check.rule_id, match.start(), check.is_sure, same)
+                    yield Suspicion(check.rule_id, match.start(), check.is_sure, ""), match
     if name in ("package.json", "composer.json"):
-        yield from _install_scripts(text, lowered)
+        for suspicion in _install_scripts(text, lowered):
+            yield suspicion, None
     elif name == "setup.py" and _DOWNLOADS.search(text) and (run := _RUNS.search(text)):
-        yield Suspicion("mal-install-script", run.start(), False, None)
+        same = "".join(
+            text[match.start() : _statement_end(text, match)] for pattern in (_DOWNLOADS, _RUNS)
+            for match in islice(pattern.finditer(text), _MAX_FOUND)
+        )
+        yield Suspicion("mal-install-script", run.start(), False, re.sub(r"\s+", "", same)), None
     elif name.endswith(".pth") and (run := _PTH_CODE.search(text)):
-        yield Suspicion("mal-install-script", run.start(), True, None)
+        yield Suspicion("mal-install-script", run.start(), True, ""), run
     elif name == "tasks.json" and "folderopen" in lowered and (run := _FETCHES.search(text)):
-        yield Suspicion("mal-install-script", run.start(), False, None)
+        yield Suspicion("mal-install-script", run.start(), False, ""), run
     if SCRIPT in kinds and lowered.count("_0x") >= 20 and (run := _SCRAMBLED.search(text)):
-        yield Suspicion("mal-scrambled-code", run.start(), False, None)
+        yield Suspicion("mal-scrambled-code", run.start(), False, None), None
     if not text.isascii() and kinds & _CODE:
         if run := _INVISIBLE.search(text):
-            yield Suspicion("mal-invisible-text", run.start(), True, None)
+            yield Suspicion("mal-invisible-text", run.start(), True, None), None
         elif run := _REORDERED.search(text):
-            yield Suspicion("mal-reordered-text", run.start(), False, None)
+            yield Suspicion("mal-reordered-text", run.start(), False, ""), run
+
+
+def _statement_end(text: str, match: re.Match[str]) -> int:
+    """Return where the matched code ends, with the data it is given.
+
+    The data can go on over several lines, until the brackets are closed.
+    """
+    depth = 0
+    for number, found in enumerate(_BRACKETS.finditer(text, match.start())):
+        if number == _MAX_BRACKETS:
+            return len(text)
+        if found.group() == "(":
+            depth += 1
+        elif found.group() == ")":
+            depth -= 1
+        elif depth <= 0 and found.start() >= match.end():
+            return found.start()
+    return len(text)
 
 
 def _has_words(text: str, lowered: str, groups: tuple[tuple[str, ...], ...]) -> bool:
@@ -245,9 +296,12 @@ def _spell(pieces: str) -> str:
     )
 
 
+_ADDRESS = re.compile(r"\b(?:https?|ftp)://", re.IGNORECASE)
 _TRUSTED = re.compile(
-    r"https://(?:(?:community\.)?chocolatey\.org|get\.scoop\.sh|astral\.sh|aka\.ms|dot\.net"
-    r"|raw\.githubusercontent\.com/(?:scoopinstaller|chocolatey|microsoft|dotnet)/)/?",
+    r"https://(?:(?:(?:community\.)?chocolatey\.org|get\.scoop\.sh|astral\.sh|aka\.ms|dot\.net)"
+    # The whole name of the server, so that a longer one does not count.
+    r"(?=[/\s)]|[\"']\s{0,3}(?:[)|;]|$)|$)"
+    r"|raw\.githubusercontent\.com/(?:scoopinstaller|chocolatey|microsoft|dotnet)/)",
     re.IGNORECASE,
 )
 
@@ -255,7 +309,9 @@ _TRUSTED = re.compile(
 def _powershell_download(text: str) -> Iterator[re.Match[str]]:
     for match in _POWERSHELL_DOWNLOAD(text):
         end = text.find("\n", match.end(), match.end() + 300)
-        if not _TRUSTED.search(text, match.start(), end if end >= 0 else match.end() + 300):
+        line = text[match.start() : end if end >= 0 else match.end() + 300]
+        addresses = [found.start() for found in _ADDRESS.finditer(line)]
+        if not addresses or not all(_TRUSTED.match(line, start) for start in addresses):
             yield match
 
 
@@ -361,7 +417,7 @@ _CHECKS = (
         r"\b(?:axios|fetch|request|https?\.get)\b\s{0,3}[.(]", 600), is_sure=False),
     _Check("mal-remote-code", _CODE | {CONFIG}, (("curl", "wget"),), _pattern(
         rf"\b(?:curl|wget)\b[^\n|;&]{{0,300}}?\bhttps?://(?:{_BARE_ADDRESS}|{_PASTES}|{_THROWAWAY})[:/]?"
-        rf"[^\n|;&]{{0,200}}(?:\|\s{{0,5}}{_INTO_SHELL}|(?:;|&&)\s{{0,5}}(?:chmod\s{{1,5}}[+\d]|{_INTO_SHELL}))",
+        rf"[^\n|;&]{{0,200}}+(?:\|\s{{0,5}}{_INTO_SHELL}|(?:;|&&)\s{{0,5}}(?:chmod\s{{1,5}}[+\d]|{_INTO_SHELL}))",
         rf"\$\(\s{{0,5}}(?:curl|wget)\b[^\n)]{{0,300}}?\bhttps?://(?:{_BARE_ADDRESS}|{_PASTES}|{_THROWAWAY})")),
     _Check("mal-remote-code", frozenset({POWERSHELL, SHELL, PHP, PYTHON, SCRIPT}),
            (("downloadstring", "invoke-webrequest", "invoke-restmethod", "iwr", "irm"),

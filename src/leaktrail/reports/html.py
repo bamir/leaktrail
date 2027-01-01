@@ -89,13 +89,12 @@ def _body(result: ScanResult) -> str:
     code, dependencies = result.code_findings, result.dependency_findings
     parts = []
     new = "new " if result.baseline_hidden is not None else ""
-    if findings:
-        parts.append(_START)
-    else:
-        parts.append(
-            f"<p><strong>No {new}secrets were found.</strong> LeakTrail can miss some, "
-            "so this does not prove that there are none.</p>"
-        )
+    start = _START if findings else (
+        f"<p><strong>No {new}secrets were found.</strong> LeakTrail can miss some, "
+        "so this does not prove that there are none.</p>"
+    )
+    if not suspects:
+        parts.append(start)
     if findings or suspects or code or dependencies:
         parts.append(_filters(findings, suspects, code, dependencies))
     if suspects:
@@ -105,6 +104,8 @@ def _body(result: ScanResult) -> str:
         parts.append(
             f'{_MALICIOUS_START}\n<section aria-label="Malicious code">\n{cards}\n</section>'
         )
+        # It is about the secrets, which follow.
+        parts.append(start)
     if findings:
         cards = "\n".join(
             _card(number, finding) for number, finding in enumerate(findings, 1)

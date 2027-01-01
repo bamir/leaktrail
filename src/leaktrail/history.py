@@ -183,21 +183,21 @@ class Repository:
                 )
         return names
 
-    def files_in(self, tree: str, files: Collection[str]) -> set[str]:
-        """Return which of the given file versions are in a folder."""
+    def files_in(self, tree: str, files: Collection[str]) -> Iterator[tuple[str, str]]:
+        """Yield (file version, path) for each given file version in a folder."""
         listing = self._start(
             "ls-tree", "-r", "-z", "--full-tree", tree, stderr=subprocess.DEVNULL
         )
         try:
-            found = {
-                entry.partition(b"\t")[0].split(b" ")[2].decode()
-                for entry in _split(listing.stdout)
-            }
+            for entry in _split(listing.stdout):
+                details, _, path = entry.partition(b"\t")
+                object_id = details.split(b" ")[2].decode()
+                if object_id in files:
+                    yield object_id, path.decode("utf-8", "replace")
             if listing.wait() != 0:
                 raise HistoryError("git could not list the files of a branch")
         finally:
             _stop(listing)
-        return found.intersection(files)
 
     def current_paths(self, files: Collection[str]) -> dict[str, set[str]]:
         """Return the paths at HEAD of each given file version that is there."""

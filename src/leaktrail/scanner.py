@@ -141,13 +141,15 @@ def _malicious_findings(
     known: context.Context,
 ) -> list[MaliciousFinding]:
     files = {place.object_id for suspect in suspects.values() for place in suspect.places}
-    branches = context.on_branches(repository, files, known.redact)
+    branches = context.on_branches(
+        repository, files, known.redact, malicious.is_document
+    )
     if branches is None:
         result.context_complete = False
     findings = []
     for suspect in suspects.values():
         rule = malicious.rules()[suspect.rule_id]
-        introduced, locations = known.describe(suspect.places)
+        introduced, locations = known.describe(suspect.places, malicious.is_document)
         states = {location.still_present for location in locations}
         in_tests = all(is_test_or_docs(location.path) for location in locations)
         findings.append(MaliciousFinding(
