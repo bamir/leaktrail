@@ -2,7 +2,7 @@
 
 A command line tool that finds secrets and security weaknesses in git history, shows where each came from, and explains how to fix it.
 
-**Status:** all six milestones are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, an optional check of dependencies, and prevention with a commit hook, a failing exit code and a baseline file. The first release is the 0.9 beta. Publishing to PyPI needs the maintainer's go-ahead.
+**Status:** all six milestones are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, an optional check of dependencies, and prevention with a commit hook, a failing exit code and a baseline file. The first release, the 0.9 beta, is on PyPI. Publishing a new version needs the maintainer's go-ahead.
 
 ## Commands
 

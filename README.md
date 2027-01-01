@@ -102,7 +102,7 @@ flowchart TB
 LeakTrail needs Python 3.11 or later, and git. It runs on Windows, Mac and Linux.
 
 ```bash
-pip install git+https://github.com/bamir/leaktrail
+pip install leaktrail
 ```
 
 To work on LeakTrail itself, see [contributing](https://github.com/bamir/leaktrail/blob/main/CONTRIBUTING.md).
@@ -221,7 +221,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      - run: pip install git+https://github.com/bamir/leaktrail
+      - run: pip install leaktrail
       - run: leaktrail scan --fail-on high
 ```
 
