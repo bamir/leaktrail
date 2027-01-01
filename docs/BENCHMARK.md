@@ -1,6 +1,71 @@
 # Benchmark
 
-LeakTrail is compared with an established scanner to find out what it misses and what it wrongly reports. The other scanner is not part of LeakTrail.
+LeakTrail is compared with established scanners to find out what it misses and what it wrongly reports. The other scanners are not part of LeakTrail.
+
+## Three scanners on labelled files, January 2027
+
+Compared with Gitleaks 8.30.1 and Betterleaks 2.0.3, all with their default settings. Betterleaks can also test keys at their providers. That was not used.
+
+[CredData](https://github.com/Samsung/CredData) is a list of places in public projects, where people marked each value as a real secret, harmless or unclear. The 11,030 files of its 337 projects were committed once, so this measures detection and not history. They have 15,285 places with a real secret. CredData replaces the secrets with random ones of the same shape.
+
+**Which numbers to trust.** LeakTrail was improved with this data. Misses were only looked at in half of the projects. The other half was only used to measure, so it shows better what to expect:
+
+| Projects that were only measured: 3,568 real secrets | LeakTrail | Gitleaks | Betterleaks |
+|---|---|---|---|
+| Found | 1,088 (30%) | 760 (21%) | 1,625 (46%) |
+| Reported in total | 1,478 | 991 | 3,020 |
+| ... marked as harmless | 258 | 121 | 759 |
+| ... marked as unclear | 97 | 15 | 461 |
+| ... without a mark | 39 | 97 | 185 |
+
+| All projects: 15,285 real secrets | LeakTrail | Gitleaks | Betterleaks |
+|---|---|---|---|
+| Found | 5,163 (34%) | 6,929 (45%) | 8,860 (58%) |
+| Reported in total | 6,780 | 8,274 | 12,796 |
+| ... marked as harmless | 1,213 | 1,106 | 2,223 |
+| ... marked as unclear | 224 | 23 | 1,212 |
+| ... without a mark | 207 | 235 | 519 |
+
+**LeakTrail finds about a third of these secrets, and Betterleaks finds clearly more.** Whether LeakTrail or Gitleaks finds more depends on the projects: LeakTrail misses more than 3,000 keys in the text files of one single project. That project is in the half that was looked at.
+
+By kind, in the projects that were only measured:
+
+| Kind | Real | LeakTrail | Gitleaks | Betterleaks |
+|---|---|---|---|---|
+| Password | 1,126 | 370 | 36 | 793 |
+| UUID used as a key | 979 | 103 | 171 | 172 |
+| Token | 389 | 220 | 269 | 311 |
+| Key | 288 | 64 | 137 | 172 |
+| Secret | 240 | 134 | 96 | 109 |
+| Password in an address | 137 | 61 | 0 | 43 |
+| Private key | 125 | 125 | 125 | 125 |
+| JSON Web Token | 97 | 93 | 86 | 86 |
+| `Basic` authorization | 59 | 54 | 39 | 39 |
+
+LeakTrail misses these on purpose or for lack of a sign that they are secret:
+
+- Passwords in quotes that are made only of letters. Accepting them found 3 more of every 100 secrets in the half that was looked at, but also reported 25% more harmless values there.
+- Keys and UUIDs under a name that does not say what they are.
+- Passwords shorter than 6 characters.
+
+Before this comparison, LeakTrail found 25% in the projects that were only measured, with 242 harmless values. To repeat it, see `benchmark/fetch_creddata.py` and `benchmark/compare.py`.
+
+## Three scanners on whole histories, January 2027
+
+The same versions, on the full history of six public projects. Nobody marked what is real here, so this shows how long a scan takes and how much there is to read. The files are those in which a scanner reported something, in any version.
+
+| Project | Commits | Text in all versions | LeakTrail | Gitleaks | Betterleaks |
+|---|---|---|---|---|---|
+| gin | 2,137 | 0.1 GB | 37 s, 5 files | 7 s, 4 files | 2 s, 5 files |
+| redis-py | 3,793 | 0.6 GB | 19 s, 18 files | 3 s, 8 files | 1 s, 35 files |
+| Laravel framework | 44,101 | 1.8 GB | 37 s, 38 files | 64 s, 12 files | 80 s, 74 files |
+| Bitwarden server | 14,544 | 1.5 GB | 540 s, 136 files | 78 s, 86 files | 9 s, 196 files |
+| Jenkins | 41,634 | 2.5 GB | 54 s, 172 files | 15 s, 22 files | 87 s, 239 files |
+| Grafana | 99,299 | 24.5 GB | 5,768 s, 540 files | 952 s, 276 files | 458 s, 923 files |
+
+**Do not read the times as exact.** They come from one laptop that was doing other work, and LeakTrail took several times as long for the same work at another moment. LeakTrail was slower than Gitleaks in five of the six projects. It reads every version of a file as a whole, while the others read only the changes. Bitwarden is a password manager, so its texts are full of the names that LeakTrail has to look at more closely.
+
+**A very large history can take more than an hour.** Grafana has 551,149 file versions, and LeakTrail needed 96 minutes for them, six times as long as Gitleaks. It finished normally, with all its processes together using less than 600 MB of memory. 52 files over the size limit of 5 MB were skipped.
 
 ## Milestone 1, December 2026
 
