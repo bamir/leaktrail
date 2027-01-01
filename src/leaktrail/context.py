@@ -153,6 +153,25 @@ def load(
     return context
 
 
+def on_branches(
+    repository: Repository, files: set[str], redact: Callable[[str], str]
+) -> dict[str, set[str]] | None:
+    """Find the branches whose last commit has each of these file versions.
+
+    Returns None if git could not tell.
+    """
+    found: dict[str, set[str]] = {}
+    if not files:
+        return found
+    try:
+        for tree, names in repository.branches().items():
+            for object_id in repository.files_in(tree, files):
+                found.setdefault(object_id, set()).update(map(redact, names))
+    except HistoryError:
+        return None
+    return found
+
+
 def last_changes(
     repository: Repository, places: dict[bytes, set[int]], redact: Callable[[str], str]
 ) -> tuple[dict[tuple[bytes, int], Origin | None], bool]:

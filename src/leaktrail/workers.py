@@ -1,4 +1,4 @@
-"""Check texts for secrets and risky code, on several processors if that helps.
+"""Check texts for secrets, risky code and malicious code, on several processors if that helps.
 
 Raw secrets never leave the process that finds them: only the masked value and
 a keyed hash go back to the scan.
@@ -11,7 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 
-from leaktrail.detectors import Detector
+from leaktrail.detectors import Detector, malicious
 from leaktrail.detectors.code import language_of
 from leaktrail.detectors.code.language import Problem, TooDeep
 from leaktrail.findings import mask
@@ -33,12 +33,23 @@ class Found:
 
 
 @dataclass(frozen=True)
+class Suspect:
+    """A place in one text that looks malicious, without the code itself."""
+
+    rule_id: str
+    is_sure: bool
+    fingerprint: bytes
+    line: int
+
+
+@dataclass(frozen=True)
 class Checked:
     """What was found in one text."""
 
     found: list[Found]
     # Risky code, or None if the text is not current code or is nested too deeply.
     problems: list[tuple[bytes, Problem]] | None
+    suspects: list[Suspect]
 
 
 # An item, with the paths it has at HEAD if it is code.
@@ -125,7 +136,22 @@ def _check(
             problems = _problems(item.text, paths)
         except TooDeep:
             pass
-    return Checked(found, problems)
+    suspects = _suspects(key, item) if item.kind == "file" else []
+    return Checked(found, problems, suspects)
+
+
+def _suspects(key: bytes, item: Item) -> list[Suspect]:
+    suspects = []
+    line, position = 1, 0
+    for place in malicious.find(item.text, item.path):
+        line += item.text.count("\n", position, place.start)
+        position = place.start
+        same = f"path {item.path}" if place.same is None else f"text {place.same}"
+        value = f"{place.rule_id} {same}".encode("utf-8", "surrogatepass")
+        suspects.append(Suspect(
+            place.rule_id, place.is_sure, hmac.digest(key, value, "sha256"), line
+        ))
+    return suspects
 
 
 def _problems(text: str, paths: list[bytes]) -> list[tuple[bytes, Problem]]:

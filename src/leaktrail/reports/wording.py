@@ -1,6 +1,8 @@
 """Wording shared by the reports that people read."""
 
-from leaktrail.findings import DependencyFinding, Location, Origin, Vulnerability
+from leaktrail.findings import (
+    DependencyFinding, Location, MaliciousFinding, Origin, Vulnerability,
+)
 from leaktrail.scanner import ScanResult
 
 
@@ -30,6 +32,30 @@ def origin(first: Origin | None, action: str = "added") -> str:
     source = f"commit {first.commit[:10]}" if first.commit else "a tag message"
     author = f"{escape(first.author)} <{escape(first.email)}>"
     return f"{action} by {author} on {date} in {source}"
+
+
+_MAX_BRANCHES = 5
+
+
+def presence(finding: MaliciousFinding) -> tuple[str, str]:
+    """Where the code is now, as one word and as a description."""
+    if finding.still_present:
+        return "current", "Still in the code"
+    if finding.branches:
+        return "branch", "Still on another branch"
+    if finding.still_present is None or finding.branches is None:
+        return "unknown", "Unknown if still in the code"
+    return "history", "History only"
+
+
+def branches(finding: MaliciousFinding) -> str | None:
+    if not finding.branches:
+        return None
+    more = len(finding.branches) - _MAX_BRANCHES
+    return (
+        f"in the last commit of: {', '.join(map(escape, finding.branches[:_MAX_BRANCHES]))}"
+        + (f" and {more} more branches" if more > 0 else "")
+    )
 
 
 def group(locations: tuple[Location, ...]) -> list[list[Location]]:
@@ -76,6 +102,9 @@ def summary(result: ScanResult) -> list[str]:
         f"Scanned {stats.files} file versions and {stats.messages} messages.",
         f"Found {len(result.findings)} possible secrets, "
         f"{sum(f.still_present is True for f in result.findings)} still in the code.",
+        f"Found {len(result.malicious_findings)} signs of malicious code, "
+        f"{sum(presence(f)[0] in ('current', 'branch') for f in result.malicious_findings)} "
+        "still in the code or on a branch.",
         f"Checked {result.code_files} current code files, and found "
         f"{len(result.code_findings)} places with risky code.",
     ]

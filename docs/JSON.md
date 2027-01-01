@@ -19,6 +19,7 @@
 | `scan.dependencies_unpinned` | Dependencies that were not looked up, because their exact version is not known |
 | `scan.dependencies_complete` | `false` if a dependency file could not be read, or OSV did not answer |
 | `findings` | One entry for each different secret, most severe first |
+| `malicious_findings` | One entry for each piece of code that looks planted, most severe first |
 | `code_findings` | One entry for each kind of risky code on a line, most severe first |
 | `dependency_findings` | One entry for each version of a dependency with known weaknesses, most severe first |
 
@@ -37,6 +38,19 @@ Each entry in `findings` has:
 - `introduced.commit` is `null` when the secret is only in a tag message. The author is then whoever made the tag.
 - `object_id` is the file version, commit or tag that holds the secret. `git show` with this id prints the real secret.
 - A location's `commit` is the first one that had this content at this path.
+
+Each entry in `malicious_findings` has:
+
+| Field | Meaning |
+|---|---|
+| `rule_id`, `name`, `severity`, `description`, `fix` | From the [rules for malicious code](RULES.md#malicious-code) |
+| `confidence` | `low` for patterns that harmless code often has too |
+| `still_present` | `true` if it is in the files at `HEAD`, `false` if not, `null` if unknown |
+| `branches` | The names of all branches whose last commit has it, such as `main` and `origin/main`. Empty if there are none, `null` if unknown |
+| `introduced`, `locations` | As in `findings` |
+| `in_tests` | `true` if every place is in tests, documentation or examples. With `low` confidence, the severity is then one level lower than that of the rule |
+
+The code itself is not included. `git show` with an `object_id` prints that version of the file without running it.
 
 Each entry in `code_findings` has:
 

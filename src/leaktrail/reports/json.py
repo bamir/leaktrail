@@ -25,6 +25,9 @@ def render(result: ScanResult) -> str:
             "dependencies_complete": result.dependencies_complete,
         },
         "findings": [asdict(finding) for finding in result.findings],
+        "malicious_findings": [
+            asdict(finding) for finding in result.malicious_findings
+        ],
         "code_findings": [asdict(finding) for finding in result.code_findings],
         "dependency_findings": [
             asdict(finding) for finding in result.dependency_findings

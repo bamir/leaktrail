@@ -1,6 +1,6 @@
 """Plain text report for the terminal."""
 
-from leaktrail.findings import CodeFinding, Finding, Location
+from leaktrail.findings import CodeFinding, Finding, Location, MaliciousFinding
 from leaktrail.reports import wording
 from leaktrail.reports.wording import escape as escape
 from leaktrail.scanner import ScanResult
@@ -17,6 +17,20 @@ _STATUS = {
 
 def render(result: ScanResult) -> str:
     lines = []
+    for finding in result.malicious_findings:
+        status, label = wording.presence(finding)
+        branches = wording.branches(finding)
+        lines += [
+            f"{finding.severity.upper()}  {finding.name}  "
+            f"{label.upper() if status in ('current', 'branch') else label.lower()}",
+            f"  {finding.description}",
+            f"  {wording.origin(finding.introduced)}",
+            *_places(finding.locations),
+            *([f"  {branches}"] if branches else []),
+            *_in_tests(finding, "only found"),
+            f"  rule: {finding.rule_id}, confidence: {finding.confidence}",
+            "",
+        ]
     for finding in result.findings:
         lines += [
             f"{finding.severity.upper()}  {finding.name}  {finding.masked}  "
@@ -66,11 +80,19 @@ def render(result: ScanResult) -> str:
         lines.append("")
     lines += wording.summary(result)
     lines += [f"WARNING: {warning}" for warning in wording.warnings(result)]
+    if result.malicious_findings:
+        lines += [
+            "Do not run code that looks malicious. Look at it in a text editor, and ask the "
+            "person who added it.",
+        ]
     if result.findings:
         lines += [
             "Revoke or replace every real secret, even if it was deleted from the code."
         ]
-    if result.findings or result.code_findings or result.dependency_findings:
+    if (
+        result.findings or result.malicious_findings or result.code_findings
+        or result.dependency_findings
+    ):
         lines += [
             "For steps to fix each one, add: --format html --output leaktrail-report.html",
         ]
@@ -104,7 +126,7 @@ def render_staged(result: StagedResult) -> str:
     return "\n".join(lines)
 
 
-def _in_tests(finding: Finding | CodeFinding, start: str) -> list[str]:
+def _in_tests(finding: Finding | MaliciousFinding | CodeFinding, start: str) -> list[str]:
     return [f"  {start} in tests, documentation or examples"] if finding.in_tests else []
 
 

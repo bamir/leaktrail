@@ -1,8 +1,8 @@
 # LeakTrail
 
-A command line tool that finds secrets and security weaknesses in git history, shows where each came from, and explains how to fix it.
+A command line tool that finds secrets, malicious code and security weaknesses in git history, shows where each came from, and explains how to fix it.
 
-**Status:** all six milestones are built: secret detection over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, an optional check of dependencies, and prevention with a commit hook, a failing exit code and a baseline file. The first release, the 0.9 beta, is on PyPI. Publishing a new version needs the maintainer's go-ahead.
+**Status:** all seven milestones are built: secret detection and known patterns of malicious code over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, an optional check of dependencies, and prevention with a commit hook, a failing exit code and a baseline file. The first release, the 0.9 beta, is on PyPI. Publishing a new version needs the maintainer's go-ahead.
 
 ## Commands
 
@@ -28,6 +28,7 @@ leaktrail scan path/to/repository
 - **Rules for well-known secret types** (90 so far, listed in `docs/RULES.md`), plus lower-confidence detection of generic passwords.
 - **Vulnerability patterns run on current code only.** History is used to show who last changed the line, and when.
 - **Vulnerability patterns cover PHP, Python, JavaScript with TypeScript and React, Java, C# and Go.** PHP was first and has its own engine. The others share one in `src/leaktrail/detectors/code/`.
+- **Malicious code is searched with patterns in the whole history** and on all branches, in `src/leaktrail/detectors/malicious.py`. Keep them precise: a few sure signs are worth more than many doubtful ones.
 - **Dependencies are looked up in OSV** only with `--check-dependencies`. OSV cannot compare WordPress versions, so LeakTrail does that itself.
 - **The baseline holds no hash of a secret.** It names file versions and lines instead.
 - **Fix steps put revoking the secret first** and cleaning the history second.
@@ -48,5 +49,5 @@ leaktrail scan path/to/repository
 - Add tests with every behavior change, and run `pytest` before committing.
 - For detection changes, test both a value that should match and a similar one that should not.
 - Update the docs when behavior changes. The README must not claim a feature works before it does.
-- Keep code samples in tests from looking like malware. Windows Defender blocked a test file with a one-line PHP `eval` of user input.
+- Keep code samples in tests from looking like malware. Windows Defender blocked a test file with a one-line PHP `eval` of user input. Break such samples up with `~`, as in `tests/examples_malicious.py`.
 - This repository is public. Keep private notes and personal details out of it.

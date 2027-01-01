@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- Finds known patterns of malicious code in the whole git history and on every branch: web shells, disguised code, code that is downloaded and run, install steps that do this, code that sends secrets away, crypto miners and others. Shows who added it, when, and which branches still have it.
+- `--fail-on` and the baseline cover these findings too. A baseline made by 0.9.0b1 still works, but does not hide them. Write a new one after checking them.
+
 ## 0.9.0b1
 
 The first beta.

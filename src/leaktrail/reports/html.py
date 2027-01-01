@@ -9,7 +9,7 @@ from importlib import resources
 
 from leaktrail import __version__
 from leaktrail.detectors.rules import SEVERITIES
-from leaktrail.findings import CodeFinding, DependencyFinding, Finding
+from leaktrail.findings import CodeFinding, DependencyFinding, Finding, MaliciousFinding
 from leaktrail.reports import wording
 from leaktrail.scanner import ScanResult
 
@@ -20,6 +20,7 @@ _STATUS = {
     False: ("history", "History only"),
     None: ("unknown", "Unknown if still in the code"),
 }
+_STATUS_LABELS = {**dict(_STATUS.values()), "branch": "Still on another branch"}
 
 
 def render(result: ScanResult) -> str:
@@ -49,8 +50,7 @@ Think before sharing this file.</p>
 </header>
 <main>
 {_overview(result)}
-{_body(result.findings, result.code_findings, result.dependency_findings,
-       result.baseline_hidden is not None)}
+{_body(result)}
 </main>
 <script>{script}</script>
 </body>
@@ -84,14 +84,11 @@ def _overview(result: ScanResult) -> str:
     return "\n".join(parts)
 
 
-def _body(
-    findings: list[Finding],
-    code: list[CodeFinding],
-    dependencies: list[DependencyFinding],
-    has_baseline: bool,
-) -> str:
+def _body(result: ScanResult) -> str:
+    findings, suspects = result.findings, result.malicious_findings
+    code, dependencies = result.code_findings, result.dependency_findings
     parts = []
-    new = "new " if has_baseline else ""
+    new = "new " if result.baseline_hidden is not None else ""
     if findings:
         parts.append(_START)
     else:
@@ -99,8 +96,15 @@ def _body(
             f"<p><strong>No {new}secrets were found.</strong> LeakTrail can miss some, "
             "so this does not prove that there are none.</p>"
         )
-    if findings or code or dependencies:
-        parts.append(_filters(findings, code, dependencies))
+    if findings or suspects or code or dependencies:
+        parts.append(_filters(findings, suspects, code, dependencies))
+    if suspects:
+        cards = "\n".join(
+            _malicious_card(number, finding) for number, finding in enumerate(suspects, 1)
+        )
+        parts.append(
+            f'{_MALICIOUS_START}\n<section aria-label="Malicious code">\n{cards}\n</section>'
+        )
     if findings:
         cards = "\n".join(
             _card(number, finding) for number, finding in enumerate(findings, 1)
@@ -128,31 +132,34 @@ def _body(
 
 def _filters(
     findings: list[Finding],
+    suspects: list[MaliciousFinding],
     code: list[CodeFinding],
     dependencies: list[DependencyFinding],
 ) -> str:
     severities = Counter(
-        finding.severity for finding in [*findings, *code, *dependencies]
+        finding.severity for finding in [*findings, *suspects, *code, *dependencies]
     )
     # Only the current files are checked for weaknesses.
     statuses = Counter(
-        [finding.still_present for finding in findings]
-        + [True] * (len(code) + len(dependencies))
+        [_STATUS[finding.still_present][0] for finding in findings]
+        + [wording.presence(finding)[0] for finding in suspects]
+        + ["current"] * (len(code) + len(dependencies))
     )
-    places = Counter(finding.in_tests for finding in [*findings, *code])
+    places = Counter(finding.in_tests for finding in [*findings, *suspects, *code])
     places[False] += len(dependencies)
-    confidences = Counter(finding.confidence for finding in [*findings, *code])
+    confidences = Counter(finding.confidence for finding in [*findings, *suspects, *code])
     confidences["high"] += len(dependencies)
     choices = [
         ("kind", "Type", [
-            ("secret", "Secrets", len(findings)), ("code", "Risky code", len(code)),
+            ("secret", "Secrets", len(findings)),
+            ("malicious", "Malicious code", len(suspects)), ("code", "Risky code", len(code)),
             ("dependency", "Dependencies", len(dependencies)),
         ]),
         ("severity", "Severity", [
             (name, name.capitalize(), severities[name]) for name in SEVERITIES
         ]),
         ("status", "Where", [
-            (value, label, statuses[key]) for key, (value, label) in _STATUS.items()
+            (value, label, statuses[value]) for value, label in _STATUS_LABELS.items()
         ]),
         ("files", "Files", [
             ("ordinary", "Ordinary files", places[False]),
@@ -196,6 +203,35 @@ data-status="{status}" data-files="{_files(finding)}" data-confidence="{_text(fi
 {_places(finding)}
 {_note(finding, "It was only found")}<h3>How to fix it</h3>
 {_fix(finding)}
+<p class="quiet">Rule: {_text(finding.rule_id)}. Confidence: {_text(finding.confidence)}.</p>
+</article>"""
+
+
+def _malicious_card(number: int, finding: MaliciousFinding) -> str:
+    status, label = wording.presence(finding)
+    severity = _text(finding.severity)
+    origin = wording.origin(finding.introduced)
+    branches = wording.branches(finding)
+    steps = "".join(f"<li>{_text(step)}</li>" for step in finding.fix)
+    doubt = (
+        "<p>This one may be a false alarm. Ask the person who added it what it is for.</p>"
+        if finding.confidence == "low" else ""
+    )
+    return f"""<article id="malicious-{number}" data-kind="malicious" \
+data-severity="{severity}" data-status="{status}" data-files="{_files(finding)}" \
+data-confidence="{_text(finding.confidence)}">
+<h2><span class="badge {severity}">{severity.capitalize()}</span> \
+<span data-search>{_text(finding.name)}</span></h2>
+<p>{_text(finding.description)} <span class="status {status}">{label}</span></p>
+<p data-search>{_text(origin[0].upper() + origin[1:])}.</p>
+<h3>Where it was found</h3>
+<ul data-search>{_place_list(finding)}</ul>
+{f"<p data-search>It is {_text(branches)}.</p>" if branches else ""}
+{_note(finding, "It was only found")}<h3>What to do</h3>
+{doubt}<ol>{steps}</ol>
+<p>To read that version of the file without running it, use this command in the repository.
+It can also contain secrets.</p>
+<pre>git show {_text(finding.locations[0].object_id)}</pre>
 <p class="quiet">Rule: {_text(finding.rule_id)}. Confidence: {_text(finding.confidence)}.</p>
 </article>"""
 
@@ -250,17 +286,17 @@ data-confidence="high">
 </article>"""
 
 
-def _files(finding: Finding | CodeFinding) -> str:
+def _files(finding: Finding | MaliciousFinding | CodeFinding) -> str:
     return "tests" if finding.in_tests else "ordinary"
 
 
-def _note(finding: Finding | CodeFinding, start: str) -> str:
+def _note(finding: Finding | MaliciousFinding | CodeFinding, start: str) -> str:
     if not finding.in_tests:
         return ""
     return f"<p>{start} in tests, documentation or examples.</p>\n"
 
 
-def _places(finding: Finding) -> str:
+def _place_list(finding: Finding | MaliciousFinding) -> str:
     groups = wording.group(finding.locations)
     # The steps say to edit these files, so leave out only places where the
     # secret is known to be gone.
@@ -280,10 +316,14 @@ def _places(finding: Finding) -> str:
             f"<li>and {len(groups) - len(listed)} more places in the history. "
             "The JSON report lists them all.</li>"
         )
+    return items
+
+
+def _places(finding: Finding) -> str:
     # Only the id goes into the command. A path from a hostile repository
     # could be made to run something when pasted into a terminal.
     object_id = _text(finding.locations[0].object_id)
-    return f"""<ul data-search>{items}</ul>
+    return f"""<ul data-search>{_place_list(finding)}</ul>
 <details><summary>See the real value</summary>
 <p>To find out which key or password this is, run this command in the repository.
 <strong>It prints the real secret</strong>, so do not share your screen.</p>
@@ -319,6 +359,15 @@ def _fix(finding: Finding) -> str:
     )
     return "\n".join(parts)
 
+
+_MALICIOUS_START = """<section class="start" id="malicious-code">
+<h2>Signs of malicious code</h2>
+<p>Someone may have put this code here on purpose, to attack you or your visitors. Look at these
+findings first. <strong>Do not run the code.</strong></p>
+<p>LeakTrail only knows common tricks. It misses others, and it does not replace an antivirus
+program. It can also report code that is harmless, such as the test of a security tool. The
+author is whoever the commit names, and git does not check that, so it is not proof.</p>
+</section>"""
 
 _CODE_START = """<section class="start" id="risky-code">
 <h2>Risky code</h2>

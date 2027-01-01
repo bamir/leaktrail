@@ -40,6 +40,7 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | Feature | Status |
 |---|---|
 | Scan every branch and tag for API keys, tokens, private keys and likely passwords | ✅&nbsp;Works |
+| Find known patterns of malicious code, such as web shells, disguised code and crypto miners, in the whole history and on every branch | ✅&nbsp;Works, newer&nbsp;than&nbsp;0.9.0b1 |
 | Mask secrets in all output | ✅&nbsp;Works |
 | Show who added each secret, when, and whether it is still in the current code | ✅&nbsp;Works |
 | JSON output | ✅&nbsp;Works |
@@ -68,6 +69,8 @@ See the [roadmap](https://github.com/bamir/leaktrail/blob/main/docs/ROADMAP.md) 
 | C# | `.cs` | ASP.NET Core, Entity Framework |
 | Go | `.go` | Gin, Echo |
 
+**Malicious code** is looked for in those languages, and also in shell and PowerShell scripts, build files, settings, and the install steps of npm, Composer and Python packages.
+
 **Dependencies** can also be checked for Rust and Ruby. See [which files are read](https://github.com/bamir/leaktrail/blob/main/docs/ARCHITECTURE.md#dependencies).
 
 ## How it works
@@ -75,7 +78,7 @@ See the [roadmap](https://github.com/bamir/leaktrail/blob/main/docs/ROADMAP.md) 
 ```mermaid
 flowchart TB
     A[("Git history")] --> B["Read each unique file version once"]
-    B --> C["Look for secrets"]
+    B --> C["Look for secrets<br>and malicious code"]
     C --> D["Find who added each one,<br>when, and if it is still there"]
     P["Current code"] --> Q["Look for<br>risky patterns"]
     P -. "only if you ask" .-> V["Look up dependencies<br>at osv.dev"]
@@ -130,6 +133,27 @@ To see that version of the file, run `git show 3f2a9c81d0` in the repository.
 
 > [!CAUTION]
 > **That command prints the real secret.**
+
+### Malicious code
+
+> [!NOTE]
+> This is newer than version 0.9.0b1. Until the next release, install LeakTrail from this repository to use it: `pip install git+https://github.com/bamir/leaktrail`.
+
+LeakTrail also looks for code that someone may have planted, in every file version of the history. These findings come first:
+
+```
+CRITICAL  Runs what a visitor sends  STILL ON ANOTHER BRANCH
+  A visitor can send a command in a request, and this line runs it. Web shells and backdoors work this way.
+  added by Ana <ana@example.com> on 2026-01-02 10:00 in commit 8d41c07be2
+  uploads/cache.php:3 (file version 3f2a9c81d0)
+  in the last commit of: old-shop, origin/old-shop
+  rule: mal-web-shell, confidence: high
+```
+
+It knows web shells and backdoors, disguised code that is decoded and run, code that is downloaded and run, install steps that do this, code that sends passwords or keys away, and crypto miners. See [the full list](https://github.com/bamir/leaktrail/blob/main/docs/RULES.md#malicious-code).
+
+> [!IMPORTANT]
+> Only known tricks are found, so this does not replace an antivirus program. Do not run the code to find out what it does.
 
 ### Risky code
 
@@ -252,6 +276,7 @@ The file holds no secrets, so you can commit it. Check changes to it as carefull
 
 **What a scan can miss**
 
+- **Malicious code.** New or unusual tricks are missed, and so is code inside programs and other binary files. Finding nothing does not prove that a repository is clean.
 - **Skipped files.** Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
 - **Weaknesses in code.** The code checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](https://github.com/bamir/leaktrail/blob/main/docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
 

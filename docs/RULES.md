@@ -138,6 +138,34 @@ The id starts with the language, such as `py-sql-injection`.
 
 Examples that should and should not match are in `tests/test_php.py` and in the `tests/examples_*.py` file of each other language. Add both when you change a check.
 
+## Malicious code
+
+These checks are patterns in `src/leaktrail/detectors/malicious.py`, and run on every file version of the history. What reports say about them is in `src/leaktrail/rules/malicious.toml`.
+
+| Rule | Finds |
+|---|---|
+| `mal-known-web-shell` | The marker of a well-known web shell |
+| `mal-web-shell` | PHP that runs what a visitor sends, as a whole. A mistake such as a visitor's value inside a longer command is [risky code](#risky-code) instead |
+| `mal-hidden-code` | Code that is decoded and then run, in PHP, JavaScript, Python, shell and PowerShell |
+| `mal-hidden-name` | The name of a dangerous function put together from pieces or codes |
+| `mal-remote-code` | Code that is downloaded and then run. In shell scripts, only from a bare IP address, a tunnel or a site for pasted text, because many harmless installers work like this |
+| `mal-install-script` | An install step of npm, Composer or Python that downloads something or runs hidden code, or a VS Code task that does so when the folder is opened |
+| `mal-reverse-shell` | A connection that lets another computer run commands |
+| `mal-sends-secrets` | All environment variables, key files or typed passwords sent to another computer |
+| `mal-throwaway-address` | Addresses of services such as webhook.site, which show what is sent to them |
+| `mal-crypto-miner` | Miners, and the addresses they connect to |
+| `mal-hidden-admin` | WordPress code that leaves a user out of the list of users |
+| `mal-php-in-image` | PHP code in a file named as a picture, or a server setting that runs such files |
+| `mal-out-of-sight` | Code behind a long row of spaces |
+| `mal-invisible-text` | A long row of invisible characters |
+| `mal-reordered-text` | Characters that show code in another order than it runs |
+| `mal-scrambled-code` | JavaScript made unreadable by a tool |
+
+To add a check:
+
+- Add what it should find, and something harmless that is similar, to `tests/examples_malicious.py`. Put a `~` in the middle of the words that matter, so that the file holds no real attack. Antivirus programs block files that do.
+- Give every repeat in the pattern a limit, and list plain words that the text must contain, so that the pattern seldom runs.
+
 ## Testing a rule
 
 Each rule needs at least one value that should match and one similar value that should not. Add the matching value to `known_secrets()` in `tests/fakes.py`, and the tests will use it for both checks, for the sample repository and for the masking test.

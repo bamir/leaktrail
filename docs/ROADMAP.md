@@ -57,6 +57,14 @@ This step needs internet access and sends package names and versions to OSV, so 
 - [x] CI support with a failing exit code
 - [x] Baseline file, so existing projects see only new findings
 
+## 7. Malicious code
+
+- [x] Known patterns of planted code, in every file version of the history
+- [x] Who added it, when, and which branches still have it
+- [x] In the text, JSON and HTML reports, `--fail-on` and the baseline
+
+**Done when:** every example in the tests is found, and large real projects give almost no false alarms.
+
 ## Measuring quality
 
 From milestone 1 onward, results are compared with established scanners. We record what LeakTrail misses and what it wrongly reports. The other scanners are a benchmark only, never part of LeakTrail.
