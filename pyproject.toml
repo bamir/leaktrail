@@ -12,12 +12,18 @@ license-files = ["LICENSE"]
 dynamic = ["version"]
 dependencies = []
 classifiers = [
-  "Private :: Do Not Upload",
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 4 - Beta",
   "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Topic :: Security",
 ]
+
+[project.urls]
+Homepage = "https://github.com/bamir/leaktrail"
+Issues = "https://github.com/bamir/leaktrail/issues"
+Changes = "https://github.com/bamir/leaktrail/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
@@ -27,6 +33,9 @@ leaktrail = "leaktrail.cli:main"
 
 [tool.hatch.version]
 path = "src/leaktrail/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs/*.md", "CHANGELOG.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/leaktrail"]

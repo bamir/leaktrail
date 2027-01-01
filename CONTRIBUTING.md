@@ -1,10 +1,21 @@
 # Contributing
 
-LeakTrail is at an early stage, so please open an issue before starting a large change.
+Please open an issue before starting a large change.
 
 ## Setup
 
-Follow the development setup in the [README](README.md#development-setup), then create a branch:
+You need Python 3.11 or later, and git:
+
+```bash
+git clone https://github.com/bamir/leaktrail.git
+cd leaktrail
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+pytest
+```
+
+Then create a branch:
 
 ```bash
 git checkout -b short-description

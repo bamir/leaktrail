@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg">
-    <img src="docs/images/banner-light.svg" alt="LeakTrail" width="720">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bamir/leaktrail/main/docs/images/banner-dark.svg">
+    <img src="https://raw.githubusercontent.com/bamir/leaktrail/main/docs/images/banner-light.svg" alt="LeakTrail" width="720">
   </picture>
 </h1>
 
@@ -11,23 +11,23 @@
 
 <p align="center">
   <a href="https://github.com/bamir/leaktrail/actions/workflows/tests.yml"><img src="https://github.com/bamir/leaktrail/actions/workflows/tests.yml/badge.svg?branch=main" alt="Test results"></a>
-  <img src="https://img.shields.io/badge/status-not%20released%20yet-ad4300" alt="Status: not released yet">
+  <img src="https://img.shields.io/badge/status-beta-ad4300" alt="Status: beta">
   <img src="https://img.shields.io/badge/python-3.11%20or%20later-0b57c2" alt="Python 3.11 or later">
   <img src="https://img.shields.io/badge/runtime%20dependencies-none-1a7f37" alt="Runtime dependencies: none">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a7f37" alt="License: MIT"></a>
+  <a href="https://github.com/bamir/leaktrail/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a7f37" alt="License: MIT"></a>
 </p>
 
 <p align="center">
   <a href="#features">Features</a> ·
   <a href="#supported-languages">Languages</a> ·
-  <a href="#development-setup">Setup</a> ·
+  <a href="#install">Install</a> ·
   <a href="#usage">Usage</a> ·
   <a href="#things-to-know">Things to know</a> ·
   <a href="#documentation">Documentation</a>
 </p>
 
 > [!WARNING]
-> **Status: getting ready for a first release.** The features below work, but we have not measured how many secrets LeakTrail misses on real projects, and it reports some harmless values. Use it as one check among several, not as your only protection.
+> **Status: beta.** The features below work, but LeakTrail misses secrets. In our [benchmark](https://github.com/bamir/leaktrail/blob/main/docs/BENCHMARK.md) on labelled files from real projects, it found about a third of them, and it also reports some harmless values. Use it as one check among several, not as your only protection. Most scans take seconds or minutes, but a very large history can take more than an hour.
 
 ## Why
 
@@ -51,7 +51,7 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | Block new secrets before they are committed | ✅&nbsp;Works |
 | Fail an automatic check when something is found, and leave out known findings | ✅&nbsp;Works |
 
-See the [roadmap](docs/ROADMAP.md) for the build order.
+See the [roadmap](https://github.com/bamir/leaktrail/blob/main/docs/ROADMAP.md) for the build order.
 
 ## Supported languages
 
@@ -68,7 +68,7 @@ See the [roadmap](docs/ROADMAP.md) for the build order.
 | C# | `.cs` | ASP.NET Core, Entity Framework |
 | Go | `.go` | Gin, Echo |
 
-**Dependencies** can also be checked for Rust and Ruby. See [which files are read](docs/ARCHITECTURE.md#dependencies).
+**Dependencies** can also be checked for Rust and Ruby. See [which files are read](https://github.com/bamir/leaktrail/blob/main/docs/ARCHITECTURE.md#dependencies).
 
 ## How it works
 
@@ -97,18 +97,15 @@ flowchart TB
 | 📦 **Self-contained** | LeakTrail has its own detection engine and does not need another scanner installed. |
 | 🔧 **Fixes, not just alerts** | Every finding should come with a clear next step. |
 
-## Development setup
+## Install
 
-Requires Python 3.11 or later, and git.
+LeakTrail needs Python 3.11 or later, and git. It runs on Windows, Mac and Linux.
 
 ```bash
-git clone https://github.com/bamir/leaktrail.git
-cd leaktrail
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-pytest
+pip install git+https://github.com/bamir/leaktrail
 ```
+
+To work on LeakTrail itself, see [contributing](https://github.com/bamir/leaktrail/blob/main/CONTRIBUTING.md).
 
 ## Usage
 
@@ -162,7 +159,7 @@ HIGH  Dependency with known weaknesses  lodash 4.17.15
   update to 4.17.21 or later
 ```
 
-It reads the dependency files of npm, Yarn, pnpm, Composer, pip, Poetry, uv, PDM, Pipenv, Go, Maven, Gradle, NuGet, Cargo and Bundler. In a WordPress site, it also looks up WordPress itself, its plugins and its themes. The details are in [the architecture](docs/ARCHITECTURE.md#dependencies).
+It reads the dependency files of npm, Yarn, pnpm, Composer, pip, Poetry, uv, PDM, Pipenv, Go, Maven, Gradle, NuGet, Cargo and Bundler. In a WordPress site, it also looks up WordPress itself, its plugins and its themes. The details are in [the architecture](https://github.com/bamir/leaktrail/blob/main/docs/ARCHITECTURE.md#dependencies).
 
 > [!IMPORTANT]
 > This sends the names and versions of your dependencies to `osv.dev`, including the names of private packages. Nothing else is sent, and without this option LeakTrail does not use the internet.
@@ -177,8 +174,8 @@ leaktrail scan path/to/repository --format html --output leaktrail-report.html
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png">
-    <img src="docs/images/report-light.png" alt="Part of an HTML report: filters for type, severity, place and confidence, then a critical GitHub token finding with a masked value, who added it, where it was found and steps to fix it" width="720">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bamir/leaktrail/main/docs/images/report-dark.png">
+    <img src="https://raw.githubusercontent.com/bamir/leaktrail/main/docs/images/report-light.png" alt="Part of an HTML report: filters for type, severity, place and confidence, then a critical GitHub token finding with a masked value, who added it, where it was found and steps to fix it" width="720">
   </picture>
   <br>
   <sub>Part of a report on a made-up repository with fake secrets.</sub>
@@ -191,7 +188,7 @@ The page is one file and loads nothing from the internet.
 
 ### JSON output
 
-For a machine-readable report, use `leaktrail scan --format json`. See the [JSON format](docs/JSON.md).
+For a machine-readable report, use `leaktrail scan --format json`. See the [JSON format](https://github.com/bamir/leaktrail/blob/main/docs/JSON.md).
 
 ### Stop secrets before they are committed
 
@@ -256,7 +253,7 @@ The file holds no secrets, so you can commit it. Check changes to it as carefull
 **What a scan can miss**
 
 - **Skipped files.** Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
-- **Weaknesses in code.** The code checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
+- **Weaknesses in code.** The code checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](https://github.com/bamir/leaktrail/blob/main/docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
 
 - **Dependencies without an exact version.** They are not looked up, and a warning says how many there are. Commit a lock file to include them.
 
@@ -269,13 +266,13 @@ The file holds no secrets, so you can commit it. Check changes to it as carefull
 
 | Page | What it covers |
 |---|---|
-| [Architecture](docs/ARCHITECTURE.md) | How the scanner works |
-| [Roadmap](docs/ROADMAP.md) | What gets built, and in what order |
-| [Detection rules](docs/RULES.md) | The rule format and how to add one |
-| [JSON output](docs/JSON.md) | The fields in the JSON report |
-| [Benchmark](docs/BENCHMARK.md) | How results compare with another scanner |
-| [Contributing](CONTRIBUTING.md) | How to work on LeakTrail |
-| [Security policy](SECURITY.md) | How to report a security problem |
+| [Architecture](https://github.com/bamir/leaktrail/blob/main/docs/ARCHITECTURE.md) | How the scanner works |
+| [Roadmap](https://github.com/bamir/leaktrail/blob/main/docs/ROADMAP.md) | What gets built, and in what order |
+| [Detection rules](https://github.com/bamir/leaktrail/blob/main/docs/RULES.md) | The rule format and how to add one |
+| [JSON output](https://github.com/bamir/leaktrail/blob/main/docs/JSON.md) | The fields in the JSON report |
+| [Benchmark](https://github.com/bamir/leaktrail/blob/main/docs/BENCHMARK.md) | How results compare with other scanners |
+| [Contributing](https://github.com/bamir/leaktrail/blob/main/CONTRIBUTING.md) | How to work on LeakTrail |
+| [Security policy](https://github.com/bamir/leaktrail/blob/main/SECURITY.md) | How to report a security problem |
 
 ## Responsible use
 
@@ -284,4 +281,4 @@ The file holds no secrets, so you can commit it. Check changes to it as carefull
 
 ## License
 
-LeakTrail is free to use, change and share under the [MIT license](LICENSE).
+LeakTrail is free to use, change and share under the [MIT license](https://github.com/bamir/leaktrail/blob/main/LICENSE).

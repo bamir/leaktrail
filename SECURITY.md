@@ -16,7 +16,7 @@ We especially want to know about:
 
 ## Supported versions
 
-There is no release yet. Until then, only the latest code on `main` is supported.
+Only the latest release and the latest code on `main` are supported.
 
 ## Responsible use
 
