@@ -1,6 +1,16 @@
 """JavaScript, TypeScript and React code that should be reported, and similar code that should not."""
 
 RISKY = {
+    'unsafe-compare': [
+        "const s = crypto.createHmac('sha256', k).update(b).digest('hex'); if (s !== req.headers['x-sig']) f()",
+        "import crypto from 'crypto'; const ok = `sha256=${crypto.createHmac('sha256', k).update(b).digest('hex')}` === sig",
+    ],
+    'mass-assignment': [
+        'await User.create(req.body)',
+        'const { body } = req; User.create(body)',
+        'User.findByIdAndUpdate(id, req.body, { new: true })',
+        'Object.assign(user, req.body)',
+    ],
     "sql-injection": [
         "db.query('SELECT * FROM a WHERE b = ' + req.query.b)",
         'const {id} = req.params; await pool.query(`SELECT * FROM a WHERE id = ${id}`)',
@@ -191,4 +201,10 @@ SAFE = [
     "eval('1+1')",
     'fetch(location.href)',
     'const rnd = Math.random(); if (rnd > 0.5) token = old',
+    "const s = crypto.createHmac('sha256', k).update(b).digest(); crypto.timingSafeEqual(s, Buffer.from(req.headers.sig))",
+    "const s = crypto.createHmac('sha256', k).update(b).digest('hex'); if (s === undefined) f()",
+    'User.create({ name: req.body.name })',
+    'const { name } = req.body; User.create({ name })',
+    'service.create(req.body)',
+    'Object.assign({}, defaults)',
 ]

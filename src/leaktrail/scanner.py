@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 
 from leaktrail import context
 from leaktrail.dependencies import files, osv
-from leaktrail.detectors import Detector, generic, malicious
-from leaktrail.detectors.code import language_of
+from leaktrail.detectors import Detector, generic, malicious, standards
 from leaktrail.detectors.code.language import Problem
+from leaktrail.detectors.languages import language_of
 from leaktrail.detectors.places import is_test_or_docs
 from leaktrail.detectors.rules import SEVERITIES, Rule
 from leaktrail.findings import (
@@ -286,6 +286,8 @@ def _code_findings(
             description=problem.rule.description,
             fix=problem.rule.fix,
             in_tests=in_tests[path],
+            cwe=f"CWE-{problem.rule.cwe}",
+            owasp=standards.owasp(problem.rule.cwe),
         )
         for object_id, found in problems.items()
         for path, problem in found

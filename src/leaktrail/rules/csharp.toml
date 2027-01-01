@@ -3,6 +3,7 @@
 
 [[rules]]
 id = "cs-sql-injection"
+cwe = 89
 name = "SQL built from user input"
 severity = "critical"
 description = "A visitor can change this database query, and could read, change or delete data."
@@ -14,6 +15,7 @@ fix = [
 
 [[rules]]
 id = "cs-code-injection"
+cwe = 94
 name = "User input run as code"
 severity = "critical"
 description = "A visitor can choose the code that runs here, and could take over the server."
@@ -24,6 +26,7 @@ fix = [
 
 [[rules]]
 id = "cs-command-injection"
+cwe = 78
 name = "System command built from user input"
 severity = "critical"
 description = "A visitor can change which command runs here, and could take over the server."
@@ -35,6 +38,7 @@ fix = [
 
 [[rules]]
 id = "cs-unsafe-deserialization"
+cwe = 502
 name = "Data loaded in an unsafe way"
 severity = "high"
 description = "Whoever controls this data can choose which objects are created, which can lead to running code on the server."
@@ -45,6 +49,7 @@ fix = [
 
 [[rules]]
 id = "cs-path-traversal"
+cwe = 22
 name = "File path built from user input"
 severity = "high"
 description = "A visitor can use ../ to reach files outside the intended folder."
@@ -56,6 +61,7 @@ fix = [
 
 [[rules]]
 id = "cs-ssrf"
+cwe = 918
 name = "Web request to an address from user input"
 severity = "high"
 description = "A visitor can make the server contact any address, including internal systems that they cannot reach."
@@ -66,6 +72,7 @@ fix = [
 
 [[rules]]
 id = "cs-xss"
+cwe = 79
 name = "User input shown without escaping"
 severity = "high"
 description = "A link to this page can carry a script that runs in the browser of whoever opens it."
@@ -76,6 +83,7 @@ fix = [
 
 [[rules]]
 id = "cs-tls-check-disabled"
+cwe = 295
 name = "Certificate check turned off"
 severity = "high"
 description = "This connection accepts any certificate, so someone on the network can read and change what is sent."
@@ -86,6 +94,7 @@ fix = [
 
 [[rules]]
 id = "cs-weak-password-hash"
+cwe = 916
 name = "Password stored with a fast hash"
 severity = "high"
 description = "Fast hashes such as MD5, SHA-1 and SHA-256 let an attacker who gets the database guess passwords very quickly."
@@ -96,6 +105,7 @@ fix = [
 
 [[rules]]
 id = "cs-open-redirect"
+cwe = 601
 name = "Redirect to an address from user input"
 severity = "medium"
 description = "A link to your site can send people to a fake one, which makes phishing more convincing."
@@ -106,6 +116,7 @@ fix = [
 
 [[rules]]
 id = "cs-weak-random"
+cwe = 338
 name = "Secret made with predictable random numbers"
 severity = "medium"
 description = "The results of Random can be predicted, so this value can be guessed."
@@ -116,6 +127,7 @@ fix = [
 
 [[rules]]
 id = "cs-ldap-injection"
+cwe = 90
 name = "Directory search built from user input"
 severity = "high"
 description = "A visitor can change this LDAP search, and could sign in as someone else or read other people's records."
@@ -126,6 +138,7 @@ fix = [
 
 [[rules]]
 id = "cs-xpath-injection"
+cwe = 643
 name = "XML search built from user input"
 severity = "high"
 description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
@@ -135,6 +148,7 @@ fix = [
 
 [[rules]]
 id = "cs-regex-injection"
+cwe = 1333
 name = "Search pattern built from user input"
 severity = "medium"
 description = "A visitor can choose this regular expression. A crafted one can keep the server busy for a very long time."
@@ -145,6 +159,7 @@ fix = [
 
 [[rules]]
 id = "cs-cors-any-site"
+cwe = 942
 name = "Every other site allowed to read responses"
 severity = "medium"
 description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
@@ -155,6 +170,7 @@ fix = [
 
 [[rules]]
 id = "cs-weak-encryption"
+cwe = 327
 name = "Weak encryption"
 severity = "medium"
 description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
@@ -165,6 +181,7 @@ fix = [
 
 [[rules]]
 id = "cs-old-tls"
+cwe = 327
 name = "Old and unsafe version of TLS allowed"
 severity = "medium"
 description = "SSL and TLS before version 1.2 have known weaknesses, so someone on the network may be able to read or change the traffic."
@@ -174,6 +191,7 @@ fix = [
 
 [[rules]]
 id = "cs-jwt-not-verified"
+cwe = 347
 name = "Sign-in token accepted without a check"
 severity = "high"
 description = "A token whose signature is not checked can be made by anyone, so a visitor could sign in as someone else."
@@ -183,6 +201,7 @@ fix = [
 
 [[rules]]
 id = "cs-insecure-cookie"
+cwe = 1004
 name = "Cookie with a protection turned off"
 severity = "low"
 description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
@@ -192,6 +211,7 @@ fix = [
 
 [[rules]]
 id = "cs-csrf-disabled"
+cwe = 352
 name = "Protection against forged requests turned off"
 severity = "medium"
 description = "Another site could make a signed-in visitor's browser send requests here. This is only safe if sign-in does not use cookies."
@@ -201,6 +221,7 @@ fix = [
 
 [[rules]]
 id = "cs-xxe"
+cwe = 611
 name = "XML reader that can load outside files"
 severity = "high"
 description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."

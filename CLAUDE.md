@@ -2,7 +2,7 @@
 
 A command line tool that finds secrets, malicious code and security weaknesses in git history, shows where each came from, and explains how to fix it.
 
-**Status:** all seven milestones are built: secret detection and known patterns of malicious code over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, an optional check of dependencies, and prevention with a commit hook, a failing exit code and a baseline file. The first release, the 0.9 beta, is on PyPI. Publishing a new version needs the maintainer's go-ahead.
+**Status:** all eight milestones are built: secret detection and known patterns of malicious code over the whole history, who added each secret and when, text, JSON and HTML reports with fix steps, checks for risky code in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go, checks for risky settings in build and server files, an optional check of dependencies, and prevention with a commit hook, a failing exit code and a baseline file. The first release, the 0.9 beta, is on PyPI. Publishing a new version needs the maintainer's go-ahead.
 
 ## Commands
 
@@ -28,6 +28,8 @@ leaktrail scan path/to/repository
 - **Rules for well-known secret types** (90 so far, listed in `docs/RULES.md`), plus lower-confidence detection of generic passwords.
 - **Vulnerability patterns run on current code only.** History is used to show who last changed the line, and when.
 - **Vulnerability patterns cover PHP, Python, JavaScript with TypeScript and React, Java, C# and Go.** PHP was first and has its own engine. The others share one in `src/leaktrail/detectors/code/`.
+- **Risky settings are checked at `HEAD` only,** in `src/leaktrail/detectors/config/`, and are reported with risky code. Report only what is risky by itself, and leave out what most projects do on purpose.
+- **Every rule for code and settings has a CWE number.** The OWASP group comes from `src/leaktrail/detectors/standards.py`.
 - **Malicious code is searched with patterns in the whole history** and on all branches, in `src/leaktrail/detectors/malicious.py`. Keep them precise: a few sure signs are worth more than many doubtful ones.
 - **Dependencies are looked up in OSV** only with `--check-dependencies`. OSV cannot compare WordPress versions, so LeakTrail does that itself.
 - **The baseline holds no hash of a secret.** It names file versions and lines instead.

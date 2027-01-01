@@ -151,6 +151,7 @@ _SPEC = Spec(
     checking=words("MatchString Match Contains ContainsAny HasPrefix HasSuffix EqualFold "
                    "Index IsLocal ParseIP"),
     adding=words("WriteString WriteByte WriteRune Add"),
+    signing=("hmac.New()",),
     random={
         "math/rand.": RANDOM, "math/rand/v2.": RANDOM, "crypto/rand.": STRONG_RANDOM,
         "uuid.": STRONG_RANDOM,

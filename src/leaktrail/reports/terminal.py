@@ -49,6 +49,7 @@ def render(result: ScanResult) -> str:
             f"  {wording.origin(finding.last_changed, 'line last changed')}",
             *_in_tests(finding, "this file is"),
             f"  rule: {finding.rule_id}, confidence: {finding.confidence}",
+            *([f"  {wording.standards(finding)}"] if wording.standards(finding) else []),
             "",
         ]
     for finding in result.dependency_findings:

@@ -37,6 +37,7 @@ FIXED_HOST = 1 << 13  # starts with a complete host, so only the rest can vary
 FIXED_PATH = 1 << 14  # starts with a path on the same site
 LOCATION = 1 << 15  # starts with "redirect:", which Spring turns into a redirect
 ESCAPED = 1 << 16  # escaped for HTML, which is not enough everywhere in a page
+MAC = 1 << 19  # a signature that proves who sent a message
 INPUT = DANGERS | SURE
 FIXED = FIXED_HOST | FIXED_PATH
 EITHER_RANDOM = RANDOM | STRONG_RANDOM
@@ -106,6 +107,10 @@ NUMBERS = frozenset(
     "float32 float64 date datetime Decimal".split()
 )
 _JSON = frozenset("dumps stringify Marshal Serialize SerializeObject".split())
+# Functions that only write a signature in another way.
+_SIGNATURE_TEXTS = frozenset(
+    "b64encode hexdigest digest hex EncodeToString toString String string from".split()
+)
 _MAX_NAMES = 20
 _MAX_TEXT = 200
 
@@ -263,6 +268,7 @@ class Spec:
     # Methods that add their input to the object.
     adding: frozenset[str] = frozenset()
     random: Mapping[str, int] = field(default_factory=dict)  # by the start of a path
+    signing: tuple[str, ...] = ()  # paths of functions that make a signature
 
 
 class Scope:
@@ -538,6 +544,7 @@ class Reader:
         path = ""
         before: str | None = None  # the text in front of the next value
         index = 0
+        compared_to: int | None = None  # the flags of what stands before ==
 
         def flush() -> None:
             nonlocal flags, previous, started, before
@@ -585,11 +592,16 @@ class Reader:
                 elif word in ("in", "not", "is", "instanceof", "!") or (
                     word in _COMPARISONS and (previous or word == "~")
                 ):
+                    left = flags | (previous.flags if previous else 0)
+                    # A fixed text such as "" only asks whether there is a signature.
+                    is_fixed = previous is not None and not left & MAC and (
+                        previous.literal is not None or previous.text in _NOTHING)
                     flush()
                     if word == "in":
                         self.scope.checked.update(names)
                     elif word in _EQUALITY:
                         self._compared(tokens, index)
+                        compared_to = None if is_fixed else left
                     compared = True
                     count += 1
                 elif word in _ARITHMETIC and not (word == "/" and self.keeps_division()):
@@ -614,6 +626,14 @@ class Reader:
                 continue
             value, index = self.operand(tokens, index)
             flush()
+            if compared_to is not None:
+                # The same for a fixed text here. Two signatures made here are safe to compare.
+                if (compared_to ^ value.flags) & MAC and value.literal is None and (
+                    value.text not in _NOTHING
+                ):
+                    other = value.flags if compared_to & MAC else compared_to
+                    self.report("unsafe-compare", token.start, other)
+                compared_to = None
             if keep != -1:
                 value = _reduced(value, keep)
                 keep = -1
@@ -1073,6 +1093,10 @@ class Reader:
             if holder and everything & ~(PASSWORD | SURE):
                 self.bind(holder, everything, "", start, is_kept=True)
             kept |= everything | value.receiver
+        if is_passing or word in _SIGNATURE_TEXTS:
+            kept |= both & MAC
+        if any(_contains(result.path, path) for path in spec.signing if path in result.path):
+            kept |= MAC
         for path, flag in spec.random.items():
             if path in result.path and _contains(result.path, path):
                 kept |= flag

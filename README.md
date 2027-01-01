@@ -47,6 +47,7 @@ LeakTrail finds those secrets and shows where each one came from. It also explai
 | HTML report with filters | ✅&nbsp;Works |
 | Fix steps for each type of secret | ✅&nbsp;Works |
 | Check the current code for risky patterns, such as SQL built from user input, in PHP, Python, JavaScript, TypeScript, React, Java, C# and Go | ✅&nbsp;Works |
+| Check the current settings of GitHub Actions, Docker, Kubernetes, Terraform and web servers for risky choices | ✅&nbsp;Works, newer&nbsp;than&nbsp;0.9.0b1 |
 | Check code in other languages | 🔜&nbsp;Planned |
 | Check dependencies, and WordPress plugins and themes, for known weaknesses (optional, uses the internet) | ✅&nbsp;Works |
 | Block new secrets before they are committed | ✅&nbsp;Works |
@@ -68,6 +69,19 @@ See the [roadmap](https://github.com/bamir/leaktrail/blob/main/docs/ROADMAP.md) 
 | Java | `.java` | Spring |
 | C# | `.cs` | ASP.NET Core, Entity Framework |
 | Go | `.go` | Gin, Echo |
+
+**Risky settings are checked in these files:**
+
+| Kind | Files | Finds, among others |
+|---|---|---|
+| GitHub Actions | `.github/workflows/*.yml`, `action.yml` | Text or code of strangers that runs with your secrets, actions that can change without notice |
+| Docker | `Dockerfile`, Compose files | Containers with full access to the server, open database ports, well-known passwords |
+| Kubernetes | `.yml`, `.yaml` | Containers with full access, accounts that can do everything |
+| Terraform | `.tf` | Ports, files and databases open to the whole internet |
+| Web servers and settings | nginx and Apache settings, `php.ini`, `web.config`, `.env` | Debug mode, lists of files, old encryption |
+| Pages and scripts | `.html`, `.sh` | Scripts from other sites without a check, unsafe downloads |
+
+See [all the rules](https://github.com/bamir/leaktrail/blob/main/docs/RULES.md#risky-settings).
 
 **Malicious code** is looked for in those languages, and also in shell and PowerShell scripts, build files, settings, and the install steps of npm, Composer and Python packages.
 
@@ -157,7 +171,7 @@ It knows web shells and backdoors, disguised code that is decoded and run, code 
 
 ### Risky code
 
-Risky code in the last commit is listed after the secrets:
+Risky code and settings in the last commit are listed after the secrets:
 
 ```
 CRITICAL  SQL built from user input
@@ -165,7 +179,10 @@ CRITICAL  SQL built from user input
   A visitor can change this database query, and could read, change or delete data.
   line last changed by Ana <ana@example.com> on 2026-01-02 10:00 in commit 8d41c07be2
   rule: php-sql-injection, confidence: high
+  CWE-89, OWASP A05:2025 Injection
 ```
+
+The last line has the names that other tools and audits use: the number in [CWE](https://cwe.mitre.org), a public list of weaknesses, and the group in the [OWASP Top 10 of 2025](https://owasp.org/Top10/2025/), if it is in one.
 
 ### Dependencies
 
@@ -204,6 +221,8 @@ leaktrail scan path/to/repository --format html --output leaktrail-report.html
   <br>
   <sub>Part of a report on a made-up repository with fake secrets.</sub>
 </p>
+
+If there are more than 5 findings, the page starts with links to the most serious ones that are probably real.
 
 The page is one file and loads nothing from the internet.
 
@@ -279,6 +298,7 @@ The file holds no secrets, so you can commit it. Check changes to it as carefull
 - **Malicious code.** New or unusual tricks are missed, and so is code inside programs and other binary files. Finding nothing does not prove that a repository is clean.
 - **Skipped files.** Binary files and files above 5 MB are skipped, and the summary says how many. Change the limit with `--max-file-size`.
 - **Weaknesses in code.** The code checks follow a value only inside one function, so they miss some weaknesses. See [the known limits](https://github.com/bamir/leaktrail/blob/main/docs/ARCHITECTURE.md#risky-code). Finding nothing does not prove that the code is safe.
+- **Settings outside the repository.** LeakTrail cannot see what is set on a server, in a cloud account or on GitHub itself.
 
 - **Dependencies without an exact version.** They are not looked up, and a warning says how many there are. Commit a lock file to include them.
 

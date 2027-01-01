@@ -164,6 +164,10 @@ They share one engine in `detectors/code/`, which works in the same way:
 
 To add a language, write such a file and its rules, and add it to `LANGUAGES` in `detectors/code/__init__.py`.
 
+### Names of other tools
+
+Each rule has a CWE number. `detectors/standards.py` turns it into a group of the OWASP Top 10 of 2025, from the lists that OWASP publishes. A weakness that is in no list has no group.
+
 ### Confidence and limits
 
 **Confidence** is low when something seems to have checked the value first, such as `in_array` or `preg_match`, and for checks that are often false alarms.
@@ -184,6 +188,22 @@ A value that is cleaned inside a block, such as that of an `if`, counts as clean
 - `json_encode` output is reported with low confidence unless the same file sends a JSON header first, the output is inside a `<script>` tag, or `JSON_HEX_TAG` is used. A header sent from another file is not seen. Inside a `<script>` tag, the option `JSON_UNESCAPED_SLASHES` makes the output unsafe, and this is missed.
 - In PHP, a `global` variable is followed only if it was set earlier in the same file, outside any function.
 - Files nested more than 200 levels deep in PHP, or 100 in the other languages, are not checked. Real code is almost never like that. The report warns about it.
+
+## Risky settings
+
+`detectors/config/` checks files that describe how a project is built and run, also only at `HEAD`. The findings are handled like those of risky code. `detectors/languages.py` decides by the path which check reads a file: the first one that matches. The [rules](RULES.md#risky-settings) list what is found.
+
+- Nothing is followed from one place to another. Each check looks for a setting that is risky by itself.
+- Python has no reader for YAML, so `config/yaml.py` goes through the lines and tells the path and place of each value. `config/terraform.py` does the same for the blocks of Terraform. Neither runs or loads anything.
+- A file ending in `.yml` counts as Kubernetes only if it has `apiVersion` and `kind`.
+
+**Known limits**
+
+- Settings on a server, in a cloud account or on GitHub are not in the repository, so they are not seen. A branch rule or a firewall may already prevent the problem.
+- YAML lists and objects on one line are only read where a check expects them. Anchors, Helm values and Terraform variables are not filled in.
+- Compose files are often only for development. Open ports and weak passwords in them have low confidence for that reason.
+- A script from another site is only reported for well-known library servers, because many others change their scripts on purpose.
+- CloudFormation, Ansible, GitLab CI and other systems are not checked.
 
 ## Dependencies
 
@@ -279,6 +299,9 @@ src/leaktrail/
     malicious.py  patterns of planted code
     php/          checks for risky PHP code
     code/         checks for risky code in the other languages
+    config/       checks for risky settings
+    languages.py  which of these checks reads a file
+    standards.py  OWASP groups
   rules/          rule files
   dependencies/   names and versions of dependencies, and the OSV lookup
   context.py      commit, author and current status, and who last changed a line

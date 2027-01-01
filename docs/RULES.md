@@ -68,7 +68,7 @@ fix = [
 
 ## Risky code
 
-The checks for risky code are not regular expressions, because they follow values through the code. The [architecture](ARCHITECTURE.md#risky-code) explains how. What reports say about each one is in the file of its language in [`src/leaktrail/rules/`](../src/leaktrail/rules), such as `php.toml` or `python.toml`, with `id`, `name`, `severity`, `description` and `fix`. Confidence is decided for each finding.
+The checks for risky code are not regular expressions, because they follow values through the code. The [architecture](ARCHITECTURE.md#risky-code) explains how. What reports say about each one is in the file of its language in [`src/leaktrail/rules/`](../src/leaktrail/rules), such as `php.toml` or `python.toml`, with `id`, `cwe`, `name`, `severity`, `description` and `fix`. `cwe` is the number of the weakness in [CWE](https://cwe.mitre.org). The group in the OWASP Top 10 follows from it, in `src/leaktrail/detectors/standards.py`. Confidence is decided for each finding.
 
 ### PHP
 
@@ -96,6 +96,10 @@ The checks for risky code are not regular expressions, because they follow value
 | `php-weak-encryption` | DES, RC4, ECB and similar |
 | `php-cors-any-site` | Any site that asks is allowed to read responses |
 | `php-insecure-cookie` | A cookie that scripts can read |
+| `php-unsafe-upload` | An uploaded file that keeps the name that the visitor chose, which can end in `.php` |
+| `php-unsafe-compare` | A signature made with `hash_hmac` that is compared with `==` or `===` instead of `hash_equals` |
+| `php-mass-assignment` | Everything that was sent, `$request->all()`, saved in a Laravel model |
+| `php-debug-mode` | `WP_DEBUG` or `display_errors` turned on |
 
 ### Other languages
 
@@ -117,7 +121,7 @@ The id starts with the language, such as `py-sql-injection`.
 | `open-redirect` | A redirect to an address from user input | Yes | Yes | Yes | Yes | Yes |
 | `weak-random` | A token or password made with predictable random numbers | Yes | Yes | Yes | Yes | Yes |
 | `eval` | `eval` of text that is not fixed, without visible user input | Yes | Yes | | | |
-| `debug-mode` | Flask started with `debug=True` | Yes | | | | |
+| `debug-mode` | Flask started with `debug=True`, or `DEBUG = True` in the settings of Django | Yes | | | | |
 | `nosql-injection` | User input as an object in a MongoDB search, or in `$where` | | Yes | | | |
 | `ldap-injection` | User input in a search of a directory | Yes | | Yes | Yes | Yes |
 | `xpath-injection` | User input in a search of XML | Yes | Yes | Yes | Yes | |
@@ -133,10 +137,45 @@ The id starts with the language, such as `py-sql-injection`.
 | `csrf-disabled` | Protection against forged requests turned off | Yes | | Yes | Yes | |
 | `insecure-cookie` | A cookie that scripts can read, or that is sent without encryption | Yes | Yes | Yes | Yes | Yes |
 | `electron-unsafe-window` | An Electron window with its protections turned off | | Yes | | | |
+| `unsafe-compare` | A signature compared with `==`, which can reveal it bit by bit | Yes | Yes | | | Yes |
+| `mass-assignment` | Everything that was sent, `req.body`, saved in a database model | | Yes | | | |
 
 `js` stands for JavaScript and TypeScript, with or without React.
 
 Examples that should and should not match are in `tests/test_php.py` and in the `tests/examples_*.py` file of each other language. Add both when you change a check.
+
+## Risky settings
+
+These checks are in `src/leaktrail/detectors/config/`, and run on the files of the last commit. What reports say about them is in `src/leaktrail/rules/config.toml`. They are part of `code_findings` in the JSON report.
+
+| Rule | Severity | Finds |
+|---|---|---|
+| `cfg-actions-script-injection` | High | Text that a stranger can choose, such as the title of an issue, inside a command or script |
+| `cfg-actions-untrusted-checkout` | Critical | `pull_request_target` and similar that get the code of the pull request |
+| `cfg-actions-unpinned` | Low | An action of someone else without the id of a commit. Certain for a branch, less so for a version. Those of `actions` and `github` are left out |
+| `cfg-actions-all-permissions` | Medium | `permissions: write-all` |
+| `cfg-actions-all-secrets` | Medium | `toJSON(secrets)` |
+| `cfg-docker-root` | Low | A last stage that runs as `root`. Less certain if no user is named, because the base image may name one |
+| `cfg-docker-unpinned-image` | Low | `FROM` without a version, or with `latest` |
+| `cfg-tls-check-disabled` | Medium | `curl -k`, `wget --no-check-certificate` and similar, in Dockerfiles, workflows and shell scripts |
+| `cfg-unencrypted-download` | High | A script from an `http://` address that is run right away |
+| `cfg-container-privileged` | High | `privileged: true`, or the rights `ALL` or `SYS_ADMIN` |
+| `cfg-container-socket` | High | The socket of Docker or containerd inside a container |
+| `cfg-database-port` | Medium | A port of a database that Compose opens to the network |
+| `cfg-default-password` | Medium | A password such as `admin` or `postgres` in a Compose file, or a database without one |
+| `cfg-kubernetes-host-access` | Medium | `hostNetwork`, `hostPID` and `hostIPC` |
+| `cfg-kubernetes-all-rights` | High | All actions on all resources, or the role `cluster-admin` |
+| `cfg-cloud-open-port` | High | SSH, remote desktop or a database open to every address, in AWS, Google Cloud and Azure |
+| `cfg-cloud-public-files` | High | Storage that everyone can read |
+| `cfg-cloud-public-database` | High | `publicly_accessible = true` |
+| `cfg-cloud-not-encrypted` | Medium | `storage_encrypted = false` and similar |
+| `cfg-cloud-all-rights` | High | An AWS policy that allows all actions on all resources |
+| `cfg-debug-mode` | Medium | Debug mode in `.env` files, `php.ini`, `.htaccess` and `web.config` |
+| `cfg-directory-listing` | Low | `autoindex on` in nginx, or `Options Indexes` in Apache |
+| `cfg-old-tls` | Medium | SSL or TLS before version 1.2 in nginx or Apache |
+| `cfg-script-without-check` | Low | A script from a public library server, such as cdnjs, without `integrity` |
+
+Examples that should and should not match are in `tests/test_settings.py`. Add both when you change a check.
 
 ## Malicious code
 

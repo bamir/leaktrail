@@ -3,6 +3,7 @@
 
 [[rules]]
 id = "js-sql-injection"
+cwe = 89
 name = "SQL built from user input"
 severity = "critical"
 description = "A visitor can change this database query, and could read, change or delete data."
@@ -14,6 +15,7 @@ fix = [
 
 [[rules]]
 id = "js-code-injection"
+cwe = 94
 name = "User input run as code"
 severity = "critical"
 description = "A visitor can choose the code that runs here, and could take over the server."
@@ -24,6 +26,7 @@ fix = [
 
 [[rules]]
 id = "js-command-injection"
+cwe = 78
 name = "System command built from user input"
 severity = "critical"
 description = "A visitor can change which command runs here, and could take over the server."
@@ -35,6 +38,7 @@ fix = [
 
 [[rules]]
 id = "js-path-traversal"
+cwe = 22
 name = "File path built from user input"
 severity = "high"
 description = "A visitor can use ../ to reach files outside the intended folder."
@@ -46,6 +50,7 @@ fix = [
 
 [[rules]]
 id = "js-ssrf"
+cwe = 918
 name = "Web request to an address from user input"
 severity = "high"
 description = "A visitor can make the server contact any address, including internal systems that they cannot reach."
@@ -56,6 +61,7 @@ fix = [
 
 [[rules]]
 id = "js-xss"
+cwe = 79
 name = "User input shown without escaping"
 severity = "high"
 description = "A link to this page can carry a script that runs in the browser of whoever opens it."
@@ -68,6 +74,7 @@ fix = [
 
 [[rules]]
 id = "js-tls-check-disabled"
+cwe = 295
 name = "Certificate check turned off"
 severity = "high"
 description = "This connection accepts any certificate, so someone on the network can read and change what is sent."
@@ -78,6 +85,7 @@ fix = [
 
 [[rules]]
 id = "js-weak-password-hash"
+cwe = 916
 name = "Password stored with a fast hash"
 severity = "high"
 description = "Fast hashes such as MD5, SHA-1 and SHA-256 let an attacker who gets the database guess passwords very quickly."
@@ -88,6 +96,7 @@ fix = [
 
 [[rules]]
 id = "js-open-redirect"
+cwe = 601
 name = "Redirect to an address from user input"
 severity = "medium"
 description = "A link to your site can send people to a fake one, which makes phishing more convincing."
@@ -98,6 +107,7 @@ fix = [
 
 [[rules]]
 id = "js-weak-random"
+cwe = 338
 name = "Secret made with predictable random numbers"
 severity = "medium"
 description = "The results of Math.random can be predicted, so this value can be guessed."
@@ -108,6 +118,7 @@ fix = [
 
 [[rules]]
 id = "js-unescaped-html"
+cwe = 79
 name = "HTML given to React without cleaning"
 severity = "medium"
 description = "React does not escape this HTML, and LeakTrail did not see it being cleaned. If users can change it, it can carry a script."
@@ -118,6 +129,7 @@ fix = [
 
 [[rules]]
 id = "js-eval"
+cwe = 95
 name = "Text run as code with eval"
 severity = "medium"
 description = "LeakTrail did not see user input here, but anyone who can influence this text can run code."
@@ -128,6 +140,7 @@ fix = [
 
 [[rules]]
 id = "js-xpath-injection"
+cwe = 643
 name = "XML search built from user input"
 severity = "high"
 description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
@@ -137,6 +150,7 @@ fix = [
 
 [[rules]]
 id = "js-regex-injection"
+cwe = 1333
 name = "Search pattern built from user input"
 severity = "medium"
 description = "A visitor can choose this regular expression. A crafted one can keep the server busy for a very long time."
@@ -146,6 +160,7 @@ fix = [
 
 [[rules]]
 id = "js-template-injection"
+cwe = 1336
 name = "User input used as a page template"
 severity = "critical"
 description = "A visitor can write template code that runs on the server, and could take it over."
@@ -156,6 +171,7 @@ fix = [
 
 [[rules]]
 id = "js-cors-any-site"
+cwe = 942
 name = "Every other site allowed to read responses"
 severity = "medium"
 description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
@@ -166,6 +182,7 @@ fix = [
 
 [[rules]]
 id = "js-weak-encryption"
+cwe = 327
 name = "Weak encryption"
 severity = "medium"
 description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
@@ -176,6 +193,7 @@ fix = [
 
 [[rules]]
 id = "js-old-tls"
+cwe = 327
 name = "Old and unsafe version of TLS allowed"
 severity = "medium"
 description = "SSL and TLS before version 1.2 have known weaknesses, so someone on the network may be able to read or change the traffic."
@@ -185,6 +203,7 @@ fix = [
 
 [[rules]]
 id = "js-jwt-not-verified"
+cwe = 347
 name = "Sign-in token accepted without a check"
 severity = "high"
 description = "A token whose signature is not checked can be made by anyone, so a visitor could sign in as someone else."
@@ -195,6 +214,7 @@ fix = [
 
 [[rules]]
 id = "js-insecure-cookie"
+cwe = 1004
 name = "Cookie with a protection turned off"
 severity = "low"
 description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
@@ -204,6 +224,7 @@ fix = [
 
 [[rules]]
 id = "js-xxe"
+cwe = 611
 name = "XML reader that can load outside files"
 severity = "high"
 description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."
@@ -213,6 +234,7 @@ fix = [
 
 [[rules]]
 id = "js-nosql-injection"
+cwe = 943
 name = "Database search that accepts user input as an object"
 severity = "high"
 description = "If the request is parsed as JSON, a visitor can send an object such as {\"$ne\": null} instead of text, and match records without knowing the value."
@@ -223,10 +245,33 @@ fix = [
 
 [[rules]]
 id = "js-electron-unsafe-window"
+cwe = 693
 name = "Electron window with its protections turned off"
 severity = "high"
 description = "If this window ever shows a page or script from someone else, that code could take over the computer."
 fix = [
   "Leave nodeIntegration off, and contextIsolation and webSecurity on.",
   "Give the page only the functions it needs, with contextBridge in a preload script.",
+]
+
+[[rules]]
+id = "js-unsafe-compare"
+cwe = 208
+name = "Signature compared in an unsafe way"
+severity = "medium"
+description = "The time that this comparison takes can reveal the right signature bit by bit. An attacker who finds it can send forged messages, such as fake payment notices."
+fix = [
+  "Compare with crypto.timingSafeEqual, after checking that both buffers have the same length.",
+  "Check the signature before doing anything else with the message, and refuse messages without one.",
+]
+
+[[rules]]
+id = "js-mass-assignment"
+cwe = 915
+name = "All sent fields saved at once"
+severity = "medium"
+description = "A visitor can add fields that the form does not have, such as isAdmin, and they are saved too."
+fix = [
+  "Pick the allowed fields by name: const { name, email } = req.body.",
+  "Or check the body with a schema that refuses unknown fields.",
 ]

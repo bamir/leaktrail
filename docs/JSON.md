@@ -12,7 +12,7 @@
 | `scan.skipped_binary`, `scan.skipped_large`, `scan.missing` | What was not scanned |
 | `scan.is_shallow` | `true` if this copy has incomplete history |
 | `scan.context_complete` | `false` if git could not read who added the secrets or changed the code, or the current files |
-| `scan.code_files` | Files in the last commit that were checked for risky code |
+| `scan.code_files` | Files in the last commit that were checked for risky code or settings |
 | `scan.code_complete` | `false` if some of those files could not be checked |
 | `scan.baseline_hidden` | Findings left out because the `--baseline` file lists them. `null` without a baseline |
 | `scan.dependencies` | Dependencies in the last commit with an exact version. `null` if `--check-dependencies` was not used |
@@ -20,7 +20,7 @@
 | `scan.dependencies_complete` | `false` if a dependency file could not be read, or OSV did not answer |
 | `findings` | One entry for each different secret, most severe first |
 | `malicious_findings` | One entry for each piece of code that looks planted, most severe first |
-| `code_findings` | One entry for each kind of risky code on a line, most severe first |
+| `code_findings` | One entry for each kind of risky code or setting on a line, most severe first |
 | `dependency_findings` | One entry for each version of a dependency with known weaknesses, most severe first |
 
 Each entry in `findings` has:
@@ -56,8 +56,10 @@ Each entry in `code_findings` has:
 
 | Field | Meaning |
 |---|---|
-| `rule_id`, `name`, `severity`, `description`, `fix` | From the [code rules](RULES.md#risky-code) |
+| `rule_id`, `name`, `severity`, `description`, `fix` | From the rules for [code](RULES.md#risky-code) and [settings](RULES.md#risky-settings). The ids for settings start with `cfg-` |
 | `confidence` | `low` if the value seems to have been checked first, or if this rule is often wrong |
+| `cwe` | The number of the weakness in [CWE](https://cwe.mitre.org), such as `CWE-89` |
+| `owasp` | Its group in the OWASP Top 10 of 2025, such as `A05:2025 Injection`. `null` if it is in none |
 | `path`, `line` | Where the code is at `HEAD` |
 | `object_id` | The file version |
 | `last_changed` | The commit that last changed the line, with the same fields as `introduced`. `null` if unknown |

@@ -9,7 +9,8 @@ import examples_javascript
 import examples_python
 import pytest
 
-from leaktrail.detectors.code import LANGUAGES, language_of
+from leaktrail.detectors.code import LANGUAGES
+from leaktrail.detectors.languages import language_of
 from leaktrail.detectors.code.csharp import CSHARP
 from leaktrail.detectors.code.go import GO
 from leaktrail.detectors.code.java import JAVA
@@ -59,6 +60,8 @@ def test_every_rule_has_an_example(prefix):
     ("a.cs", "C#"), ("a.go", "Go"), ("a.min.js", None), ("a.d.ts", None),
     ("a.pb.go", None), ("a.designer.cs", None), ("a.css", None), ("py", None),
     ("a.js.map", None), ("a.json", None),
+    ("b/Dockerfile", "Dockerfile"), ("docker-compose.dev.yml", "Docker Compose"),
+    (".github/workflows/a.yml", "GitHub Actions"), ("k/a.yaml", "Kubernetes"),
 ])
 def test_languages_are_recognized(path, name):
     language = language_of(path)
@@ -186,6 +189,15 @@ def test_crafted_files_cannot_make_the_checks_hang(language):
         except TooDeep:
             pass
         assert time.perf_counter() - start < 3, repr(piece)
+
+
+@pytest.mark.parametrize("path, count", [
+    ("shop/settings.py", 1), ("shop/settings/base.py", 1), ("settings_production.py", 1),
+    ("shop/settings/dev.py", 0), ("shop/settings/local.py", 0), ("shop/models.py", 0),
+])
+def test_debug_mode_in_django_settings(path, count):
+    assert [p.rule.id for p in PYTHON.find("DEBUG = True\n", path)] == ["py-debug-mode"] * count
+    assert PYTHON.find("DEBUG = env('DEBUG')\n", path) == []
 
 
 def test_deep_nesting_that_is_not_hostile_is_checked():

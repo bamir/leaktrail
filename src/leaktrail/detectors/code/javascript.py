@@ -1,7 +1,7 @@
 """Checks for JavaScript and TypeScript, including React."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from leaktrail.detectors.code.braces import BraceReader
 from leaktrail.detectors.code.engine import (
@@ -56,6 +56,22 @@ def _accepts_unsigned(call: Call) -> bool:
         if algorithms and "none" in [text.lower() for text in algorithms.texts]:
             return True
     return False
+
+
+def _saves_body(argument: int) -> Callable[[Call], bool | None]:
+    """Whether everything that was sent is saved, and not fields chosen by name."""
+
+    def check(call: Call) -> bool | None:
+        value = call.argument(argument)
+        # Something may have checked the fields before this function.
+        return None if value is not None and value.path == "@request.body" else False
+
+    return check
+
+
+def _creates_from_body(call: Call) -> bool | None:
+    is_model = call.value.text.rpartition(".")[0].rpartition(".")[2][:1].isupper()
+    return _saves_body(0)(call) if is_model else False
 
 
 _FILES = words(
@@ -124,6 +140,10 @@ _SINKS = by_word([
     # Reading a token without checking it is fine, as long as it is checked later.
     *(Sink(f"{name}.decode", CODE, "jwt-not-verified", when=may_be)
       for name in ("jsonwebtoken", "jwt")),
+    Sink("*.create", CODE, "mass-assignment", when=_creates_from_body),
+    *(Sink(f"*.{name}", CODE, "mass-assignment", 1, when=_saves_body(1))
+      for name in words("findByIdAndUpdate findOneAndUpdate updateOne")),
+    Sink("Object.assign", CODE, "mass-assignment", 1, when=_saves_body(1)),
     *(Sink(f"@response.{name}", URL, "cors-any-site", 1, when=allows_origin)
       for name in words("setHeader header set append")),
 ])
@@ -242,6 +262,7 @@ _SPEC = Spec(
         "crypto.getRandom": STRONG_RANDOM, "uuid": STRONG_RANDOM,
         "nanoid": STRONG_RANDOM,
     },
+    signing=("crypto.createHmac()",),
 )
 _MODULES = {
     "fs/promises": "fs", "fs-extra": "fs", "graceful-fs": "fs", "node-fetch": "fetch",

@@ -3,6 +3,7 @@
 
 [[rules]]
 id = "py-sql-injection"
+cwe = 89
 name = "SQL built from user input"
 severity = "critical"
 description = "A visitor can change this database query, and could read, change or delete data."
@@ -14,6 +15,7 @@ fix = [
 
 [[rules]]
 id = "py-code-injection"
+cwe = 94
 name = "User input run as code"
 severity = "critical"
 description = "A visitor can choose the code that runs here, and could take over the server."
@@ -24,6 +26,7 @@ fix = [
 
 [[rules]]
 id = "py-command-injection"
+cwe = 78
 name = "System command built from user input"
 severity = "critical"
 description = "A visitor can change which command runs here, and could take over the server."
@@ -35,6 +38,7 @@ fix = [
 
 [[rules]]
 id = "py-template-injection"
+cwe = 1336
 name = "User input used as a page template"
 severity = "critical"
 description = "A visitor can put template code in this text, which can lead to running code on the server."
@@ -44,6 +48,7 @@ fix = [
 
 [[rules]]
 id = "py-unsafe-deserialization"
+cwe = 502
 name = "Unsafe loading of user input"
 severity = "high"
 description = "A visitor can create objects of any class here, which can lead to running code on the server."
@@ -54,6 +59,7 @@ fix = [
 
 [[rules]]
 id = "py-path-traversal"
+cwe = 22
 name = "File path built from user input"
 severity = "high"
 description = "A visitor can use ../ to reach files outside the intended folder."
@@ -65,6 +71,7 @@ fix = [
 
 [[rules]]
 id = "py-ssrf"
+cwe = 918
 name = "Web request to an address from user input"
 severity = "high"
 description = "A visitor can make the server contact any address, including internal systems that they cannot reach."
@@ -75,6 +82,7 @@ fix = [
 
 [[rules]]
 id = "py-xss"
+cwe = 79
 name = "User input shown without escaping"
 severity = "high"
 description = "A link to this page can carry a script that runs in the browser of whoever opens it."
@@ -85,6 +93,7 @@ fix = [
 
 [[rules]]
 id = "py-tls-check-disabled"
+cwe = 295
 name = "Certificate check turned off"
 severity = "high"
 description = "This connection accepts any certificate, so someone on the network can read and change what is sent."
@@ -95,6 +104,7 @@ fix = [
 
 [[rules]]
 id = "py-weak-password-hash"
+cwe = 916
 name = "Password stored with a fast hash"
 severity = "high"
 description = "Fast hashes such as MD5, SHA-1 and SHA-256 let an attacker who gets the database guess passwords very quickly."
@@ -105,6 +115,7 @@ fix = [
 
 [[rules]]
 id = "py-open-redirect"
+cwe = 601
 name = "Redirect to an address from user input"
 severity = "medium"
 description = "A link to your site can send people to a fake one, which makes phishing more convincing."
@@ -115,6 +126,7 @@ fix = [
 
 [[rules]]
 id = "py-weak-random"
+cwe = 338
 name = "Secret made with predictable random numbers"
 severity = "medium"
 description = "The results of the random module can be predicted, so this value can be guessed."
@@ -125,16 +137,19 @@ fix = [
 
 [[rules]]
 id = "py-debug-mode"
-name = "Flask debug mode turned on in the code"
+cwe = 489
+name = "Debug mode turned on in the code"
 severity = "medium"
-description = "If this runs on a public server, the error page lets visitors run Python code."
+description = "If this runs on a public server, the error page shows your code and settings to visitors. With Flask, it even lets them run Python code."
 fix = [
-  "Remove debug=True, and turn debugging on only on your own computer with flask --debug run.",
+  "In Flask, remove debug=True, and turn debugging on only on your own computer with flask --debug run.",
+  "In Django, set DEBUG to False, and read it from an environment variable if you need it on your own computer.",
   "Run the site with a production server such as Gunicorn or Waitress.",
 ]
 
 [[rules]]
 id = "py-eval"
+cwe = 95
 name = "Text run as code with eval"
 severity = "medium"
 description = "LeakTrail did not see user input here, but anyone who can influence this text can run code."
@@ -145,6 +160,7 @@ fix = [
 
 [[rules]]
 id = "py-ldap-injection"
+cwe = 90
 name = "Directory search built from user input"
 severity = "high"
 description = "A visitor can change this LDAP search, and could sign in as someone else or read other people's records."
@@ -155,6 +171,7 @@ fix = [
 
 [[rules]]
 id = "py-xpath-injection"
+cwe = 643
 name = "XML search built from user input"
 severity = "high"
 description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
@@ -164,6 +181,7 @@ fix = [
 
 [[rules]]
 id = "py-regex-injection"
+cwe = 1333
 name = "Search pattern built from user input"
 severity = "medium"
 description = "A visitor can choose this regular expression. A crafted one can keep the server busy for a very long time."
@@ -173,6 +191,7 @@ fix = [
 
 [[rules]]
 id = "py-cors-any-site"
+cwe = 942
 name = "Every other site allowed to read responses"
 severity = "medium"
 description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
@@ -183,6 +202,7 @@ fix = [
 
 [[rules]]
 id = "py-weak-encryption"
+cwe = 327
 name = "Weak encryption"
 severity = "medium"
 description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
@@ -193,6 +213,7 @@ fix = [
 
 [[rules]]
 id = "py-old-tls"
+cwe = 327
 name = "Old and unsafe version of TLS allowed"
 severity = "medium"
 description = "SSL and TLS before version 1.2 have known weaknesses, so someone on the network may be able to read or change the traffic."
@@ -202,6 +223,7 @@ fix = [
 
 [[rules]]
 id = "py-jwt-not-verified"
+cwe = 347
 name = "Sign-in token accepted without a check"
 severity = "high"
 description = "A token whose signature is not checked can be made by anyone, so a visitor could sign in as someone else."
@@ -211,6 +233,7 @@ fix = [
 
 [[rules]]
 id = "py-ssh-host-unchecked"
+cwe = 322
 name = "SSH server accepted without a check"
 severity = "medium"
 description = "The program does not check which server it reached, so someone on the network could pose as the server and read or change everything sent."
@@ -220,6 +243,7 @@ fix = [
 
 [[rules]]
 id = "py-insecure-cookie"
+cwe = 1004
 name = "Cookie with a protection turned off"
 severity = "low"
 description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
@@ -229,6 +253,7 @@ fix = [
 
 [[rules]]
 id = "py-csrf-disabled"
+cwe = 352
 name = "Protection against forged requests turned off"
 severity = "medium"
 description = "Another site could make a signed-in visitor's browser send requests here. This is only safe if sign-in does not use cookies."
@@ -238,6 +263,7 @@ fix = [
 
 [[rules]]
 id = "py-xxe"
+cwe = 611
 name = "XML reader that can load outside files"
 severity = "high"
 description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."
@@ -247,9 +273,21 @@ fix = [
 
 [[rules]]
 id = "py-unsafe-archive"
+cwe = 22
 name = "Archive unpacked without checking its paths"
 severity = "medium"
 description = "Before Python 3.14, a crafted archive could write files outside the folder. This matters if the archive comes from someone else."
 fix = [
   "Pass filter='data' to extractall.",
+]
+
+[[rules]]
+id = "py-unsafe-compare"
+cwe = 208
+name = "Signature compared in an unsafe way"
+severity = "medium"
+description = "The time that this comparison takes can reveal the right signature bit by bit. An attacker who finds it can send forged messages, such as fake payment notices."
+fix = [
+  "Compare with hmac.compare_digest(expected, received).",
+  "Check the signature before doing anything else with the message, and refuse messages without one.",
 ]

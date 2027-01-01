@@ -1,0 +1,260 @@
+# What LeakTrail says about each kind of risky setting.
+# The checks themselves are in src/leaktrail/detectors/config/. See docs/RULES.md.
+
+[[rules]]
+id = "cfg-actions-script-injection"
+cwe = 94
+name = "Text from strangers put in a build command"
+severity = "high"
+description = "Anyone who opens an issue or a pull request can choose this text. It is put in the command before it runs, so it can contain commands of its own and steal the secrets of the build."
+fix = [
+  "Put the value in an environment variable of the step: env: TITLE: ${{ github.event.issue.title }}.",
+  "Use that variable in the command, in quotes: \"$TITLE\". In github-script, use process.env.TITLE.",
+]
+
+[[rules]]
+id = "cfg-actions-untrusted-checkout"
+cwe = 829
+name = "Code from strangers run with your secrets"
+severity = "critical"
+description = "This workflow starts for pull requests of strangers, has access to the secrets of the repository, and then gets their code. Anything that runs that code, such as a test or an install step, can steal the secrets."
+fix = [
+  "Use the pull_request trigger instead. It runs the code without your secrets.",
+  "If the workflow needs secrets, split it: build without secrets in one workflow, and use the result in another.",
+  "Never run or install anything from that checkout in this workflow.",
+]
+
+[[rules]]
+id = "cfg-actions-unpinned"
+cwe = 829
+name = "Build step that can change without notice"
+severity = "low"
+description = "The owner of this action, or someone who breaks into their account, can change what it does at any time. It then runs in your build, with your secrets."
+fix = [
+  "Replace the version after the @ with the full id of a commit, and keep the version in a comment behind it.",
+  "Let Dependabot or Renovate update it.",
+]
+
+[[rules]]
+id = "cfg-actions-all-permissions"
+cwe = 250
+name = "Build with permission to change everything"
+severity = "medium"
+description = "If one step of this build is attacked, it can change the code, releases and packages of the repository."
+fix = [
+  "Set permissions: contents: read at the top of the workflow.",
+  "Give a single job more only where it needs it, such as packages: write.",
+]
+
+[[rules]]
+id = "cfg-actions-all-secrets"
+cwe = 522
+name = "All secrets of the repository given to a build step"
+severity = "medium"
+description = "This step gets every secret, including those that it does not need. If it is attacked, all of them leak."
+fix = [
+  "Pass only the secrets that the step needs, each by its own name.",
+]
+
+[[rules]]
+id = "cfg-docker-root"
+cwe = 250
+name = "Container runs as the administrator"
+severity = "low"
+description = "If someone breaks into the program in this container, they are its administrator, which makes it easier to break out of it."
+fix = [
+  "Create a user in the Dockerfile, and switch to it with USER before the last command.",
+  "Give that user only the folders that the program has to write to.",
+]
+
+[[rules]]
+id = "cfg-docker-unpinned-image"
+cwe = 829
+name = "Base image without a fixed version"
+severity = "low"
+description = "The image can change between two builds, so a broken or attacked version can get in without anyone noticing."
+fix = [
+  "Name a version, such as python:3.13-slim. Add its digest, @sha256:..., to fix the exact content.",
+  "Update it regularly, for example with Dependabot or Renovate.",
+]
+
+[[rules]]
+id = "cfg-tls-check-disabled"
+cwe = 295
+name = "Certificate check turned off for a download"
+severity = "medium"
+description = "Someone on the network can replace what is downloaded here with their own file, and it may then be run."
+fix = [
+  "Remove the option that turns the check off.",
+  "If the server uses a certificate of your own organization, install that certificate instead.",
+]
+
+[[rules]]
+id = "cfg-unencrypted-download"
+cwe = 494
+name = "Script downloaded without encryption and run"
+severity = "high"
+description = "Someone on the network can replace this script with their own, and it runs right away."
+fix = [
+  "Use an https address.",
+  "Better, save the file first and compare it with a known SHA-256 checksum before running it.",
+]
+
+[[rules]]
+id = "cfg-container-privileged"
+cwe = 250
+name = "Container with full access to the computer"
+severity = "high"
+description = "A program in this container can take over the whole server that it runs on."
+fix = [
+  "Remove this setting.",
+  "If the program needs one special right, give it only that one, with cap_add or capabilities.",
+]
+
+[[rules]]
+id = "cfg-container-socket"
+cwe = 250
+name = "Container can control all other containers"
+severity = "high"
+description = "Whoever breaks into this container can start others with any access, and so take over the server."
+fix = [
+  "Remove this mount if the program can do without it.",
+  "Otherwise put a proxy in between that only allows the requests it needs. Mounting it read-only does not help.",
+]
+
+[[rules]]
+id = "cfg-database-port"
+cwe = 668
+name = "Database port open to the network"
+severity = "medium"
+description = "The database can be reached from outside this computer. Docker opens the port even if the firewall of the server blocks it."
+fix = [
+  "Remove the port. Other containers in the same network can reach the database without it.",
+  "If you need it on your own computer, write 127.0.0.1: in front of it.",
+]
+
+[[rules]]
+id = "cfg-default-password"
+cwe = 1393
+name = "Well-known or empty password"
+severity = "medium"
+description = "Attackers try this password first."
+fix = [
+  "Set a long random password, and read it from an environment variable or a secret file.",
+  "If this has run on a server, change the password there too.",
+]
+
+[[rules]]
+id = "cfg-kubernetes-host-access"
+cwe = 250
+name = "Container shares the network or processes of the server"
+severity = "medium"
+description = "A program in this container can see or reach things on the server that are normally hidden from it."
+fix = [
+  "Remove hostNetwork, hostPID and hostIPC, unless this is a tool that manages the server itself.",
+]
+
+[[rules]]
+id = "cfg-kubernetes-all-rights"
+cwe = 269
+name = "Right to do everything in the cluster"
+severity = "high"
+description = "Whoever gets hold of this account can read all secrets and control the cluster."
+fix = [
+  "List only the resources and actions that the program needs.",
+  "Use a Role in one namespace instead of a ClusterRole if that is enough.",
+]
+
+[[rules]]
+id = "cfg-cloud-open-port"
+cwe = 668
+name = "Server or database port open to the whole internet"
+severity = "high"
+description = "Anyone can try to sign in to the server or database, and attackers search for such ports all day."
+fix = [
+  "Allow only the addresses that need it, such as those of your office or VPN.",
+  "For servers, use a service such as AWS Session Manager instead of an open SSH port.",
+]
+
+[[rules]]
+id = "cfg-cloud-public-files"
+cwe = 732
+name = "Stored files open to everyone"
+severity = "high"
+description = "Anyone on the internet can read these files, and maybe change them."
+fix = [
+  "Make the storage private, and block public access for it.",
+  "If the files belong to a website, put a service such as CloudFront in front of them.",
+]
+
+[[rules]]
+id = "cfg-cloud-public-database"
+cwe = 668
+name = "Database reachable from the internet"
+severity = "high"
+description = "Anyone can try to connect to this database."
+fix = [
+  "Set publicly_accessible to false, and connect from inside the network or through a VPN.",
+]
+
+[[rules]]
+id = "cfg-cloud-not-encrypted"
+cwe = 311
+name = "Stored data not encrypted"
+severity = "medium"
+description = "Someone who gets a copy of the disk or backup can read the data."
+fix = [
+  "Set this to true. An existing database or disk usually has to be copied to a new one.",
+]
+
+[[rules]]
+id = "cfg-cloud-all-rights"
+cwe = 269
+name = "Right to do everything in the cloud account"
+severity = "high"
+description = "Whoever gets hold of a key with this policy controls the whole account."
+fix = [
+  "List only the actions and resources that are needed.",
+]
+
+[[rules]]
+id = "cfg-debug-mode"
+cwe = 489
+name = "Debug mode turned on"
+severity = "medium"
+description = "On a public site, error pages can show code, settings and sometimes passwords to visitors."
+fix = [
+  "Turn it off in the settings that the public site uses.",
+  "Write errors to a log file instead.",
+]
+
+[[rules]]
+id = "cfg-directory-listing"
+cwe = 548
+name = "Visitors can list the files in a folder"
+severity = "low"
+description = "Visitors can see every file in the folder, including backups and files that nobody links to."
+fix = [
+  "Turn it off: autoindex off in nginx, or Options -Indexes in Apache.",
+]
+
+[[rules]]
+id = "cfg-old-tls"
+cwe = 327
+name = "Old, unsafe encryption allowed"
+severity = "medium"
+description = "TLS before version 1.2 has known weaknesses that can let others read or change the traffic."
+fix = [
+  "Allow only TLSv1.2 and TLSv1.3.",
+]
+
+[[rules]]
+id = "cfg-script-without-check"
+cwe = 353
+name = "Script from another site loaded without a check"
+severity = "low"
+description = "If that site is attacked, its script runs in your pages and can read what visitors type."
+fix = [
+  "Add integrity and crossorigin attributes. The site that offers the script usually shows them.",
+  "Or keep a copy of the script on your own site.",
+]

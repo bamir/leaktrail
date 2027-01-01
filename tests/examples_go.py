@@ -10,6 +10,9 @@ def handler(code, imports=""):
 
 EXEC = '\t"os/exec"'
 RISKY = {
+    'unsafe-compare': [
+        'import "crypto/hmac"\nfunc a(r *http.Request) {\nmac := hmac.New(sha256.New, k)\nmac.Write(b)\nif hex.EncodeToString(mac.Sum(nil)) != r.Header.Get("X-Sig") { return }\n}',
+    ],
     "sql-injection": [
         handler('id := r.URL.Query().Get("id")\n'
                 'rows, err := db.Query("SELECT * FROM a WHERE id = " + id)'),
@@ -132,4 +135,5 @@ SAFE = [
     "func b(id string) {\n\tdb.Query(\"SELECT \" + id)\n}",
     "package a\ntype A struct {\n\tID string `db:\"id\"`\n}\nfunc (a *A) Get() (int, error) {\n"
     "\tif a.ID == \"\" {\n\t\treturn 0, nil\n\t}\n\treturn 1, nil\n}",
+    'import "crypto/hmac"\nfunc a() {\nmac := hmac.New(sha256.New, k)\nif !hmac.Equal(mac.Sum(nil), sig) { return }\n}',
 ]

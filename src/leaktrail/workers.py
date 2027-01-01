@@ -12,8 +12,8 @@ from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 
 from leaktrail.detectors import Detector, malicious
-from leaktrail.detectors.code import language_of
 from leaktrail.detectors.code.language import Problem, TooDeep
+from leaktrail.detectors.languages import language_of
 from leaktrail.findings import mask
 from leaktrail.history import HistoryError, Item
 

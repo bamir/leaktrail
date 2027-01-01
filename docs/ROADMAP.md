@@ -65,6 +65,15 @@ This step needs internet access and sends package names and versions to OSV, so 
 
 **Done when:** every example in the tests is found, and large real projects give almost no false alarms.
 
+## 8. Settings and audit names
+
+- [x] Risky settings in GitHub Actions, Docker, Compose, Kubernetes, Terraform, web servers and `.env` files
+- [x] More code checks: unsafe uploads, signatures compared in an unsafe way, saving everything that was sent, and debug mode
+- [x] CWE numbers and OWASP Top 10 groups for risky code and settings
+- [x] The most urgent findings first in the HTML report
+
+**Done when:** every example in the tests is found, and real projects give almost no false alarms.
+
 ## Measuring quality
 
 From milestone 1 onward, results are compared with established scanners. We record what LeakTrail misses and what it wrongly reports. The other scanners are a benchmark only, never part of LeakTrail.

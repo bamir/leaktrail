@@ -1,6 +1,11 @@
 """Python code that should be reported, and similar code that should not."""
 
 RISKY = {
+    'unsafe-compare': [
+        "import hmac\nif hmac.new(k, request.data, 'sha256').hexdigest() == request.headers['X-Sig']: pass",
+        "import hmac\nsig = 'sha256=' + hmac.new(k, b, h).hexdigest()\nif received != sig: pass",
+        'import hmac, base64\na = hmac.new(k, b, h)\nok = base64.b64encode(a.digest()).decode() == received',
+    ],
     "sql-injection": [
         "cursor.execute('SELECT * FROM a WHERE b = ' + request.args['b'])",
         ('q = f"SELECT * FROM a WHERE b = \'{request.GET.get(\'b\')}\'"\n'
@@ -223,4 +228,11 @@ SAFE = [
     "eval('1 + 1')",
     "HttpResponse(request.body, content_type='application/json')",
     "x = {'a': 1, 'b': 2}\nif x: y = f'{x!r:>{10}} {{request}}'",
+    "import hmac\nhmac.compare_digest(hmac.new(k, b, h).hexdigest(), request.headers['X-Sig'])",
+    'import hmac\nif hmac.compare_digest(hmac.new(k, b, h).hexdigest(), a) == True: pass',
+    "import hmac\na = hmac.new(k, b, h).hexdigest()\nif a == '' or a == None or len(a) == n: pass",
+    "import hmac\na = hmac.new(k, b, h).hexdigest()\nif '' == a or c and None != a: pass",
+    'import hmac\na = hmac.new(k, b, h).digest()\nc = hmac.new(k, d, h).digest()\nif a == c: pass',
+    'import hashlib\nif hashlib.sha256(b).hexdigest() == expected: pass',
+    'DEBUG = True',
 ]

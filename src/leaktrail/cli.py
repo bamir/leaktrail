@@ -203,7 +203,7 @@ def _scan(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> int
     print(
         f"Found {len(result.findings)} possible secrets"
         f"{',' if dependencies else ' and'} "
-        f"{len(result.code_findings)} places with risky code{dependencies}. "
+        f"{len(result.code_findings)} places with risky code or settings{dependencies}. "
         + (f"Found {suspects} signs of malicious code. " if suspects else "") +
         f"Report saved to {terminal.escape(str(output))}"
     )

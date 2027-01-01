@@ -1,5 +1,6 @@
 """What every programming language that LeakTrail checks has in common."""
 
+import re
 import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ class CodeRule:
     severity: str
     description: str
     fix: tuple[str, ...]
+    cwe: int = 0  # its number in the list of weaknesses at cwe.mitre.org
 
 
 @dataclass(frozen=True)
@@ -40,17 +42,23 @@ def _load(file_name: str) -> dict[str, CodeRule]:
     }
 
 
+# Takes the code and its path. Returns the position, the rule id and whether it is
+# certain, for each problem.
+Check = Callable[[str, str], Iterable[tuple[int, str, bool]]]
+
+
 @dataclass(frozen=True)
 class Language:
     name: str
     suffixes: tuple[str, ...]
     rules_file: str
-    # Takes the code and its path. Returns the position, the rule id and
-    # whether it is certain, for each problem.
-    check: Callable[[str, str], Iterable[tuple[int, str, bool]]]
+    check: Check
     skipped: tuple[str, ...] = ()  # endings of files that nobody edits by hand
+    pattern: re.Pattern[str] | None = None  # of the path, for files known by more than that
 
     def matches(self, path: str) -> bool:
+        if self.pattern is not None:
+            return bool(self.pattern.search(path))
         path = path.lower()
         return path.endswith(self.suffixes) and not path.endswith(self.skipped)
 

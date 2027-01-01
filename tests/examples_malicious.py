@@ -179,6 +179,8 @@ HARMLESS = [
     ("package.json", '{"scripts": [], "a": "install"}'),
     ("package.json", '"install"' + "[" * 100_000),
     ("setup.py", "import subprocess\nsubprocess.check_output(['git', 'describe'])\nsetup()"),
+    ("setup.py", "about = url~open(address).read()\nsubprocess.check_output(['git', 'describe'])\n"
+                 "os.pop~en('git log')\nsetup()"),
     ("a.pth", "import site; site.addsitedir('x')"),
     (".htaccess", "AddType application/x-httpd-php .php"),
     ("logo.png", "not a real picture"),

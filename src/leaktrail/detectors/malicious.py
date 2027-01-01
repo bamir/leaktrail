@@ -489,7 +489,11 @@ _FETCHES = re.compile(
 )
 _PIPED = re.compile(rf"\|\s{{0,5}}{_INTO_SHELL}")
 _DOWNLOADS = re.compile(r"\b(?:urlopen|urlretrieve|requests\.(?:get|post)|httpx\.\w{3,6}|b64decode)\s?\(")
-_RUNS = re.compile(r"(?<![\w.])exec\(|\bos\.(?:system|popen)\(|\bsubprocess\.\w{3,12}\(|\bPopen\(")
+# Many setup files ask git for the version, which says nothing about a download.
+_RUNS = re.compile(
+    r"(?:(?<![\w.])exec|\bos\.(?:system|popen)|\bsubprocess\.\w{3,12}|\bPopen)\("
+    r"(?!\s{0,20}\[?\s{0,20}[\"'](?:git|hg|svn)\b)"
+)
 _PTH_CODE = re.compile(
     r"(?m)^import\s[^\n]{0,1000}?(?:\bexec\(|\bsubprocess\b|\bbase64\b|\burlopen\b|\bos\.system\b)"
 )
