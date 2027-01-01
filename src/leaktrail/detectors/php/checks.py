@@ -43,8 +43,21 @@ HTML_ENCODED = 1 << 17
 IDENTIFIER = 1 << 18  # escaped as an SQL name, which is not safe inside '...'
 SQL_ESCAPED = 1 << 21  # escaped as SQL text, which is only safe inside quotes
 JSON = 1 << 22  # can still contain HTML tags
-EVERYTHING = (1 << 26) - 1
+MAC = 1 << 26  # a signature that proves who sent a message
+WHOLE = 1 << 27  # everything that was sent, and not fields chosen by name
+UPLOAD_NAME = 1 << 28  # contains the name that the visitor gave to an upload
+EVERYTHING = (1 << 29) - 1
 
+# Functions that only write a signature in another way.
+_SIGNATURE_TEXTS = frozenset(("base64_encode", "bin2hex", "strtolower", "strtoupper", "trim"))
+# Methods of Laravel that save all the fields they are given.
+_FILLING = frozenset("create fill forcefill forcecreate update firstorcreate".split())
+# Called to find out what kind of file was uploaded.
+_TYPE_CHECKS = frozenset(
+    "pathinfo wp_check_filetype wp_check_filetype_and_ext finfo_file mime_content_type "
+    "getimagesize exif_imagetype in_array preg_match str_ends_with strrchr".split()
+)
+_SHOWS_ERRORS = frozenset(("wp_debug", "wp_debug_display", "display_errors"))
 _REQUEST_VARIABLES = frozenset(("_GET", "_POST", "_REQUEST", "_COOKIE"))
 _SERVER_KEYS = {
     "REQUEST_URI": INPUT & ~URL,  # always starts with a slash
@@ -214,6 +227,7 @@ class _Scope:
         self.values: dict[str, tuple[int, int]] = {}  # name: (flags, position)
         self.checked: set[str] = set()
         self.is_plain = False  # the response is not a web page
+        self.checks_type = False  # looks at the type of a file
 
     def get(self, name: str) -> tuple[int, int] | None:
         scope = self
@@ -263,7 +277,7 @@ class _Level:
 
     __slots__ = ("flags", "started", "pending", "keep", "targets", "statement",
                  "statement_start", "key", "quote", "tail",
-                 "has_text")
+                 "has_text", "compared_to")
 
     def __init__(self) -> None:
         self.reset()
@@ -275,6 +289,7 @@ class _Level:
         self.tail = ""  # the end of the text before the next value
         self.has_text = False
         self.pending: _Operand | None = None
+        self.compared_to: int | None = None  # the flags of what stands before ==
         self.keep = EVERYTHING  # what survives of the next value
         self.targets: list[tuple[_Operand, str, int]] = []
         self.statement = ""  # echo, print, include, ...
@@ -388,7 +403,7 @@ class _Reader:
         if frame.each is not None:  # foreach (... as $key => $value)
             operand = _Operand(start)
             operand.variable = name
-            self._assign(operand, frame.each, start)
+            self._assign(operand, frame.each & ~WHOLE, start)
             self.loop_variables = [*self.loop_variables[-1:], name]
             return
         operand = self._new(start)
@@ -444,6 +459,8 @@ class _Reader:
             return
         if lowered == "false":
             self._disabled(start)
+        elif lowered == "true":
+            self._enabled()
         if lowered.startswith(("filter_validate_", "filter_sanitize_")) or lowered in (
             "filter_default", "filter_unsafe_raw", "filter_callback"
         ):  # and not a flag, such as FILTER_FLAG_ALLOW_FRACTION
@@ -465,6 +482,7 @@ class _Reader:
         if operand.word in _REQUEST_PARTS and _REQUEST_OBJECT.search(operand.receiver):
             operand.word = "request"  # $request->query->get("name")
         operand.receiver, operand.word = operand.word, name
+        operand.flags &= ~WHOLE
         operand.is_member = True
         operand.start = start
         if operand.variable == "this":
@@ -478,6 +496,8 @@ class _Reader:
         if kind == NUMBER:
             if value == "0":
                 self._disabled(start)
+            elif value == "1":
+                self._enabled()
             self._new(start).literal = value
             return
         frame = self.frames[-1]
@@ -509,6 +529,8 @@ class _Reader:
             operand.literal = value
             if value == "0":
                 self._disabled(start)
+            elif value.lower() in ("1", "on"):
+                self._enabled()
 
     def _flush(self) -> None:
         """Add the value that was just read to the expression."""
@@ -517,6 +539,14 @@ class _Reader:
         if operand is None:
             return
         flags = operand.flags
+        if frame.compared_to is not None and operand.literal is None:
+            # Two signatures made here are safe to compare.
+            if (frame.compared_to ^ flags) & MAC and (
+                operand.word.lower() not in ("null", "false", "true")
+            ):
+                other = flags if frame.compared_to & MAC else frame.compared_to
+                self._report("php-unsafe-compare", operand.start, other)
+            frame.compared_to = None
         if (operand.variable or operand.is_member) and _PASSWORD_NAME.search(operand.word):
             flags |= PASSWORD
         flags = self._in_context(frame, flags) & operand.keep
@@ -590,7 +620,9 @@ class _Reader:
         elif symbol == "&" and frame.pending is None:
             pass  # a reference
         elif symbol in _COMPARISONS:
+            left = frame.flags | (frame.pending.flags if frame.pending else 0)
             self._drop(0)
+            frame.compared_to = left if symbol in ("==", "===", "!=", "!==", "<>") else None
         elif symbol in _ARITHMETIC:
             self._drop(EITHER_RANDOM)
         elif symbol == "?":
@@ -740,6 +772,7 @@ class _Reader:
             # isset($allowed[$choice]) looks the choice up in a list.
             self.scope.checked.update(frame.names)
         operand.literal = None
+        operand.flags &= ~WHOLE
         if operand.variable == "_SERVER":
             name = (key or "").upper()
             default = INPUT if name.startswith("HTTP_") else 0
@@ -747,7 +780,8 @@ class _Reader:
         elif operand.variable == "_FILES":
             pass  # the first key is the name of the form field
         elif operand.flags & UPLOAD and key in ("name", "full_path", "type"):
-            operand.flags = operand.flags & ~UPLOAD | INPUT
+            operand.flags = operand.flags & ~UPLOAD | INPUT | (
+                0 if key == "type" else UPLOAD_NAME)
         elif operand.flags & UPLOAD and key in ("tmp_name", "size", "error"):
             operand.flags = 0
         if operand.variable and key is not None and "[" not in operand.variable:
@@ -910,6 +944,13 @@ class _Reader:
                 for frame in reversed(self.frames[-3:]):
                     frame.is_safe = True
 
+    def _enabled(self) -> None:
+        """A true or 1. Report it if it shows errors to visitors."""
+        if self.last.value == "," and self.before_last.kind == STRING and (
+            self.before_last.value.lower() in _SHOWS_ERRORS
+        ):
+            self._report("php-debug-mode", self.before_last.start, 0)
+
     def _call(self, frame: _Frame, operand: _Operand, outer: _Frame) -> None:
         """Check a call, and work out what its result still contains."""
         name = frame.call
@@ -920,6 +961,8 @@ class _Reader:
             everything |= flags
         if name in _CHECKING:
             self.scope.checked.update(frame.names)
+        if name in _TYPE_CHECKS:
+            self.scope.checks_type = True
         if operand.is_member:
             result = self._method(name, operand, first)
         else:
@@ -929,6 +972,8 @@ class _Reader:
             if everything & (DANGERS | PASSWORD) and name in _PASSING:
                 self._hand_over_names(frame, outer)
         operand.flags = result | everything & EITHER_RANDOM
+        if name in _SIGNATURE_TEXTS:
+            operand.flags |= everything & MAC
         operand.variable = ""
         operand.word = "request" if name == "request" else ""
         operand.is_member = False
@@ -936,7 +981,10 @@ class _Reader:
 
     def _method(self, name: str, operand: _Operand, first: int) -> int | None:
         if name in _REQUEST_METHODS and _REQUEST_OBJECT.search(operand.receiver):
-            return INPUT
+            return INPUT | WHOLE if name == "all" else INPUT
+        if name in _FILLING and first & WHOLE:
+            # The model may list which fields can be filled.
+            self._report("php-mass-assignment", operand.start, 0)
         if name == "withoutverifying":
             self._report("php-tls-check-disabled", operand.start, SURE)
         elif name == "createtemplate" or (
@@ -982,6 +1030,11 @@ class _Reader:
             if name in ("copy", "rename", "move_uploaded_file"):
                 for flags in arguments[:2]:
                     self._check(PATH, "php-path-traversal", start, flags)
+                if name == "move_uploaded_file" and len(arguments) > 1 and (
+                    arguments[1] & UPLOAD_NAME and not arguments[1] & PATH
+                ):
+                    self._report("php-unsafe-upload", start,
+                                 0 if self.scope.checks_type else arguments[1])
             elif not first & WEB:
                 self._check(PATH, "php-path-traversal", start, first)
             if name in _FETCHING and first & (LEADING | WEB):
@@ -1032,6 +1085,8 @@ class _Reader:
                 self.last_iv < frame.start
             ):
                 self._report("php-weak-password-hash", start, SURE)
+        elif name == "hash_hmac":
+            return MAC
         elif name in _WEAK_RANDOM:
             return RANDOM
         elif name in _STRONG_RANDOM:

@@ -85,6 +85,8 @@ class CodeFinding:
     description: str
     fix: tuple[str, ...]
     in_tests: bool = False  # in tests, documentation or examples
+    cwe: str = ""  # the kind of weakness, such as CWE-89
+    owasp: str | None = None  # its group in the OWASP Top 10, if it is in one
 
 
 @dataclass(frozen=True)

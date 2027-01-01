@@ -8,6 +8,25 @@ from leaktrail.detectors.code.language import TooDeep
 from leaktrail.detectors.php import PHP
 
 RISKY = {
+    "php-unsafe-compare": [
+        "if (hash_hmac('sha256', $b, $k) == $_SERVER['HTTP_X_SIG']) { f(); }",
+        "$s = base64_encode(hash_hmac('sha256', $b, $k, true)); if ($received !== $s) { die(); }",
+        "$s = 'sha256=' . hash_hmac('sha256', $b, $k); return $s === $received;",
+    ],
+    "php-mass-assignment": [
+        "Post::create($request->all());",
+        "$data = $request->all(); $post->update($data);",
+        "$user->fill(request()->all())->save();",
+    ],
+    "php-unsafe-upload": [
+        "move_uploaded_file($_FILES['f']['tmp_name'], 'up/' . basename($_FILES['f']['name']));",
+        "$n = time() . sanitize_file_name($_FILES['f']['name']); move_uploaded_file($t, $n);",
+    ],
+    "php-debug-mode": [
+        "define('WP_DEBUG', true);",
+        "ini_set('display_errors', 1);",
+        "ini_set('display_errors', 'On');",
+    ],
     "php-sql-injection": [
         'mysqli_query($db, "SELECT * FROM users WHERE id = $_GET[id]");',
         "$id = $_GET['id'];\n$pdo->query('SELECT * FROM users WHERE id = ' . $id);",
@@ -159,6 +178,14 @@ RISKY = {
 }
 
 SAFE = [
+    "if (hash_equals(hash_hmac('sha256', $b, $k), $_SERVER['HTTP_X_SIG'])) { f(); }",
+    "$s = hash_hmac('sha256', $b, $k); if ($s === '' || $s == null || $a == $b) { f(); }",
+    "if (hash('sha256', $b) == $c) { f(); }",
+    "Post::create($request->validated()); Post::create($request->only(['a']));",
+    "Post::create(['a' => $request->input('a')]); $d = $request->all(); Post::create(['a' => $d['a']]);",
+    "class A { protected $guarded = []; protected $fillable = []; }",
+    "move_uploaded_file($_FILES['f']['tmp_name'], 'up/' . bin2hex(random_bytes(16)) . '.jpg');",
+    "define('WP_DEBUG', false); ini_set('display_errors', 0); ini_set('log_errors', 1);",
     "$v = $_GET['a']; if ($v != 's') { $v = esc_attr($v); echo \"<i title='$v'>x</i>\"; }",
     "$v = $_GET['a']; if ($b) { $v = 'x'; } $v = 'y'; echo \"<b>$v</b>\";",
     "$a = array_map('intval', $_POST['a']); foreach ($a as $b) { echo '<b>' . $b; }",

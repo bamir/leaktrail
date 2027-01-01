@@ -167,6 +167,7 @@ _SPEC = Spec(
         "verify_mode": Setting("tls-check-disabled", ("ssl.cert_none", "cert_none")),
         "cert_reqs": Setting("tls-check-disabled", ("ssl.cert_none", "cert_none")),
         "debug": Setting("debug-mode", ("true",), path="app.run"),
+        "DEBUG": Setting("debug-mode", ("true",), is_sure=False),  # only in settings of Django
         "verify_signature": Setting("jwt-not-verified", ("false",)),
         "resolve_entities": Setting("xxe", ("true",), path="XMLParser"),
         "minimum_version": Setting("old-tls", (
@@ -209,6 +210,7 @@ _SPEC = Spec(
         "random.": RANDOM, "random.SystemRandom": STRONG_RANDOM, "secrets.": STRONG_RANDOM,
         "os.urandom": STRONG_RANDOM, "uuid.uuid4": STRONG_RANDOM,
     },
+    signing=("hmac.new()", "hmac.digest()"),
 )
 _OPERATORS = frozenset("and or not in is if else".split())
 _HEADERS = frozenset("if elif while for with try else finally except class match case".split())
@@ -217,6 +219,11 @@ _ROUTES = frozenset(
 _ROUTE_VALUE = re.compile(r"<(?:(\w{1,99})(?:\([^)>]{0,99}\))?:)?(\w{1,99})>|\{(\w{1,99})(:path)?\}")
 # FastAPI turns the value into one of these, so it is no longer free text.
 _CHECKED_TYPES = NUMBERS | words("Depends Session AsyncSession BackgroundTasks Response")
+
+
+# Settings for the computer of a developer are expected to turn debugging on.
+_DJANGO_SETTINGS = re.compile(
+    r"(?i)(?:^|/)settings(?:/(?!dev|local|test)[^/]+)?\.py$|(?:^|/)settings_?prod[^/]*\.py$")
 
 
 class _Route:
@@ -243,6 +250,7 @@ class _PythonReader(Reader):
         super().__init__(path)
         self.route: _Route | None = None  # of the next function
         self.uses_flask = False
+        self.is_settings = bool(_DJANGO_SETTINGS.search(path))
         self.outside: set[str] = set()  # names that "global" makes shared
 
     def statement(self, tokens: Sequence[Token], index: int) -> int:
@@ -483,6 +491,8 @@ class _PythonReader(Reader):
         if word == "verify" and "jwt" in path:  # not the certificate
             if value.text == "False":
                 self.report("jwt-not-verified", start, SURE)
+            return
+        if word == "DEBUG" and not self.is_settings:
             return
         super().option(word, path, value, start)
 

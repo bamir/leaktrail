@@ -1,7 +1,7 @@
 """Wording shared by the reports that people read."""
 
 from leaktrail.findings import (
-    DependencyFinding, Location, MaliciousFinding, Origin, Vulnerability,
+    CodeFinding, DependencyFinding, Location, MaliciousFinding, Origin, Vulnerability,
 )
 from leaktrail.scanner import ScanResult
 
@@ -81,6 +81,16 @@ def place(versions: list[Location]) -> str:
     return f"{location.kind}{name}, line {location.line} ({short_id})"
 
 
+def standards(finding: CodeFinding) -> str:
+    """What other tools and audits call this kind of problem."""
+    return ", ".join(name for name in (
+        finding.cwe, f"OWASP {finding.owasp}" if finding.owasp else "") if name)
+
+
+def is_setting(finding: CodeFinding) -> bool:
+    return finding.rule_id.startswith("cfg-")
+
+
 def ecosystem(finding: DependencyFinding) -> str:
     kind = finding.ecosystem.partition(":")[2].lower()
     if kind:  # "WordPress:Plugin"
@@ -105,8 +115,8 @@ def summary(result: ScanResult) -> list[str]:
         f"Found {len(result.malicious_findings)} signs of malicious code, "
         f"{sum(presence(f)[0] in ('current', 'branch') for f in result.malicious_findings)} "
         "still in the code or on a branch.",
-        f"Checked {result.code_files} current code files, and found "
-        f"{len(result.code_findings)} places with risky code.",
+        f"Checked {result.code_files} current files with code or settings, and found "
+        f"{len(result.code_findings)} places with risky code or settings.",
     ]
     if result.dependencies is not None:
         lines.append(
@@ -146,7 +156,7 @@ def warnings(result: ScanResult) -> list[str]:
         )
     if not result.code_complete:
         lines.append(
-            "some current code files could not be checked for risky code."
+            "some current files could not be checked for risky code or settings."
         )
     if result.dependencies_unpinned:
         lines.append(

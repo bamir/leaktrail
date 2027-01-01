@@ -8,6 +8,7 @@ import pytest
 
 from leaktrail.cli import main
 from leaktrail.detectors.php import PHP
+from leaktrail.detectors.rules import load_rules
 from leaktrail.findings import CodeFinding, Origin
 from leaktrail.history import HistoryError, Repository
 from leaktrail.reports import html, terminal
@@ -133,7 +134,7 @@ def test_files_that_cannot_be_checked_are_reported(repo):
     result = scan(repo.path)
     assert places(result) == [("good.php", 2, "php-xss")]
     assert result.code_files == 1 and not result.code_complete
-    assert "some current code files could not be checked" in terminal.render(result)
+    assert "some current files could not be checked" in terminal.render(result)
 
 
 def test_repository_settings_cannot_run_programs_or_hide_a_change(repo, tmp_path):
@@ -193,7 +194,7 @@ def test_json_fields():
     assert report["format_version"] == 1 and report["findings"] == []
     assert set(report["code_findings"][0]) == {
         "rule_id", "name", "severity", "confidence", "path", "line", "object_id",
-        "last_changed", "description", "fix", "in_tests",
+        "last_changed", "description", "fix", "in_tests", "cwe", "owasp",
     }
 
 
@@ -215,6 +216,32 @@ def test_text_from_the_repository_cannot_add_html_or_control_the_terminal():
     assert [tag for tag, _ in attacked.tags] == [tag for tag, _ in expected.tags]
     shown = terminal.render(ScanResult(code_findings=[attack]))
     assert "\x1b" not in shown and "\u202e" not in shown
+
+
+def test_html_links_to_the_most_urgent_findings():
+    many = [code_finding("php-debug-mode"), code_finding("php-sql-injection", confidence="low")]
+    many += [code_finding()] * 5
+    few = Page(html.render(ScanResult(code_findings=many[:5])))
+    assert "Fix these first" not in few.text
+    many += [code_finding("php-sql-injection", path=ATTACK)]
+    known = next(rule for rule in load_rules() if rule.severity == "critical")
+    content = Page(html.render(ScanResult([finding(known)], code_findings=many)))
+    links = [link["href"] for link in content.all("a") if link["href"].startswith("#")]
+    # Critical before high, and nothing that is doubtful or less serious.
+    assert links[:5] == ["#finding-1", "#code-8", "#code-3", "#code-4", "#code-5"]
+    assert "After these, 2 more are critical or high." in content.text
+    ids = {attributes["id"] for _, attributes in content.tags if "id" in attributes}
+    assert {link[1:] for link in links} <= ids
+
+
+def test_reports_name_the_kind_of_weakness(repo, capsys):
+    repo.write("a.php", RISKY)
+    repo.write("b.js", "new RegExp(req.query.a)")
+    commit(repo, "Add")
+    for output_format in ("text", "html"):
+        assert main(["scan", str(repo.path), "--format", output_format]) == 0
+        output = capsys.readouterr().out
+        assert "CWE-79, OWASP A05:2025 Injection" in output and "CWE-1333" in output
 
 
 def test_html_filters_cover_secrets_and_code():

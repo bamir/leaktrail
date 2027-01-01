@@ -3,6 +3,7 @@
 
 [[rules]]
 id = "php-sql-injection"
+cwe = 89
 name = "SQL built from user input"
 severity = "critical"
 description = "A visitor can change this database query, and could read, change or delete data."
@@ -14,6 +15,7 @@ fix = [
 
 [[rules]]
 id = "php-code-injection"
+cwe = 94
 name = "User input run as code"
 severity = "critical"
 description = "A visitor can choose the PHP code or function that runs here, and could take over the server."
@@ -24,6 +26,7 @@ fix = [
 
 [[rules]]
 id = "php-command-injection"
+cwe = 78
 name = "System command built from user input"
 severity = "critical"
 description = "A visitor can add their own commands to this one, and could take over the server."
@@ -35,6 +38,7 @@ fix = [
 
 [[rules]]
 id = "php-file-inclusion"
+cwe = 98
 name = "Included file chosen by user input"
 severity = "critical"
 description = "A visitor can choose which file is run as PHP, and could read private files or run their own code."
@@ -45,6 +49,7 @@ fix = [
 
 [[rules]]
 id = "php-unsafe-unserialize"
+cwe = 502
 name = "User input passed to unserialize"
 severity = "high"
 description = "A visitor can create objects of any class here, which can lead to running code on the server."
@@ -55,6 +60,7 @@ fix = [
 
 [[rules]]
 id = "php-path-traversal"
+cwe = 22
 name = "File path built from user input"
 severity = "high"
 description = "A visitor can use ../ to reach files outside the intended folder, or give a web address to some functions."
@@ -66,6 +72,7 @@ fix = [
 
 [[rules]]
 id = "php-ssrf"
+cwe = 918
 name = "Web request to an address from user input"
 severity = "high"
 description = "A visitor can make the server contact any address, including internal systems that they cannot reach."
@@ -76,6 +83,7 @@ fix = [
 
 [[rules]]
 id = "php-xss"
+cwe = 79
 name = "User input shown without escaping"
 severity = "high"
 description = "A link to this page can carry a script that runs in the browser of whoever opens it."
@@ -88,6 +96,7 @@ fix = [
 
 [[rules]]
 id = "php-tls-check-disabled"
+cwe = 295
 name = "Certificate check turned off"
 severity = "high"
 description = "This connection accepts any certificate, so someone on the network can read and change what is sent."
@@ -98,6 +107,7 @@ fix = [
 
 [[rules]]
 id = "php-weak-password-hash"
+cwe = 916
 name = "Password stored with a fast hash"
 severity = "high"
 description = "Fast hashes such as MD5, SHA-1 and SHA-256 let an attacker who gets the database guess passwords very quickly."
@@ -108,6 +118,7 @@ fix = [
 
 [[rules]]
 id = "php-open-redirect"
+cwe = 601
 name = "Redirect to an address from user input"
 severity = "medium"
 description = "A link to your site can send people to a fake one, which makes phishing more convincing."
@@ -118,6 +129,7 @@ fix = [
 
 [[rules]]
 id = "php-weak-random"
+cwe = 338
 name = "Secret made with predictable random numbers"
 severity = "medium"
 description = "The results of rand, mt_rand, uniqid and similar functions can be predicted, so this value can be guessed."
@@ -128,6 +140,7 @@ fix = [
 
 [[rules]]
 id = "php-eval"
+cwe = 95
 name = "Text run as code with eval"
 severity = "medium"
 description = "LeakTrail did not see user input here, but anyone who can influence this text can run code on the server."
@@ -138,6 +151,7 @@ fix = [
 
 [[rules]]
 id = "php-ldap-injection"
+cwe = 90
 name = "Directory search built from user input"
 severity = "high"
 description = "A visitor can change this LDAP search, and could sign in as someone else or read other people's records."
@@ -148,6 +162,7 @@ fix = [
 
 [[rules]]
 id = "php-xpath-injection"
+cwe = 643
 name = "XML search built from user input"
 severity = "high"
 description = "A visitor can change this XPath search, and could read parts of the XML that they should not see."
@@ -158,6 +173,7 @@ fix = [
 
 [[rules]]
 id = "php-template-injection"
+cwe = 1336
 name = "User input used as a page template"
 severity = "critical"
 description = "A visitor can write template code that runs on the server, and could take it over."
@@ -168,6 +184,7 @@ fix = [
 
 [[rules]]
 id = "php-cors-any-site"
+cwe = 942
 name = "Every other site allowed to read responses"
 severity = "medium"
 description = "Any site can read this response, because the server allows whichever site asks. If visitors sign in with cookies, other sites could read their data."
@@ -178,6 +195,7 @@ fix = [
 
 [[rules]]
 id = "php-weak-encryption"
+cwe = 327
 name = "Weak encryption"
 severity = "medium"
 description = "This way of encrypting is old or reveals patterns in the data, so the data can be recovered or changed."
@@ -188,6 +206,7 @@ fix = [
 
 [[rules]]
 id = "php-insecure-cookie"
+cwe = 1004
 name = "Cookie with a protection turned off"
 severity = "low"
 description = "This matters if the cookie keeps someone signed in: a script on the page or someone on the network could then steal it."
@@ -197,6 +216,7 @@ fix = [
 
 [[rules]]
 id = "php-xxe"
+cwe = 611
 name = "XML reader that can load outside files"
 severity = "high"
 description = "XML can tell this reader to load files or addresses. If the XML comes from someone else, they could read files on the server."
@@ -206,6 +226,7 @@ fix = [
 
 [[rules]]
 id = "php-variable-overwrite"
+cwe = 621
 name = "Variables set by user input"
 severity = "high"
 description = "A visitor can create or replace any variable here, including ones that decide who is signed in."
@@ -216,10 +237,56 @@ fix = [
 
 [[rules]]
 id = "php-mail-injection"
+cwe = 93
 name = "Email headers built from user input"
 severity = "medium"
 description = "A visitor can add their own headers, and could use the site to send spam."
 fix = [
   "Refuse values that contain line breaks, and check addresses with FILTER_VALIDATE_EMAIL.",
   "Or send mail with a library such as PHPMailer or Symfony Mailer.",
+]
+
+[[rules]]
+id = "php-unsafe-compare"
+cwe = 208
+name = "Signature compared in an unsafe way"
+severity = "medium"
+description = "PHP can treat two different texts as equal with ==, and the time that this comparison takes can reveal the right signature bit by bit. An attacker who finds it can send forged messages, such as fake payment notices."
+fix = [
+  "Compare with hash_equals($expected, $received).",
+  "Check the signature before doing anything else with the message, and refuse messages without one.",
+]
+
+[[rules]]
+id = "php-mass-assignment"
+cwe = 915
+name = "All sent fields saved at once"
+severity = "medium"
+description = "A visitor can add fields that the form does not have, such as is_admin, and they may be saved too."
+fix = [
+  "Save only checked fields: use $request->validated() or $request->only([...]) instead of $request->all().",
+  "List the fields that may be filled in $fillable in the model, instead of an empty $guarded.",
+]
+
+[[rules]]
+id = "php-unsafe-upload"
+cwe = 434
+name = "Uploaded file keeps the name that the visitor chose"
+severity = "high"
+description = "A visitor can upload a file that ends in .php. If the folder is on the website, opening that file runs their code on the server."
+fix = [
+  "Make up a new name for the file, such as bin2hex(random_bytes(16)).",
+  "Add the ending yourself, from a short list of types that you allow.",
+  "Store uploads outside the web folder, or turn off PHP in that folder.",
+]
+
+[[rules]]
+id = "php-debug-mode"
+cwe = 489
+name = "Error details shown to visitors"
+severity = "medium"
+description = "On a public site, error messages can show file paths, queries and sometimes passwords to visitors."
+fix = [
+  "Turn this off on the public site: set WP_DEBUG and display_errors to false.",
+  "Write errors to a log file outside the web folder instead.",
 ]

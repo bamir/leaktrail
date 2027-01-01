@@ -14,6 +14,8 @@ from leaktrail.reports import wording
 from leaktrail.scanner import ScanResult
 
 _MAX_PLACES = 20
+_MAX_FIRST = 5
+_URGENT = ("critical", "high")
 # still_present: (value for the filter, label)
 _STATUS = {
     True: ("current", "Still in the code"),
@@ -96,6 +98,7 @@ def _body(result: ScanResult) -> str:
     if not suspects:
         parts.append(start)
     if findings or suspects or code or dependencies:
+        parts.append(_first(result))
         parts.append(_filters(findings, suspects, code, dependencies))
     if suspects:
         cards = "\n".join(
@@ -116,7 +119,7 @@ def _body(result: ScanResult) -> str:
             _code_card(number, finding) for number, finding in enumerate(code, 1)
         )
         parts.append(
-            f'{_CODE_START}\n<section aria-label="Risky code">\n{cards}\n</section>'
+            f'{_CODE_START}\n<section aria-label="Risky code and settings">\n{cards}\n</section>'
         )
     if dependencies:
         cards = "\n".join(
@@ -129,6 +132,48 @@ def _body(result: ScanResult) -> str:
     if findings:
         parts.append(_CLEAN_HISTORY)
     return "\n".join(parts)
+
+
+def _first(result: ScanResult) -> str:
+    """Link to the findings that matter most, whatever kind they are."""
+    everything = [
+        *((f"malicious-{number}", finding, f"{finding.name}, in {_first_place(finding)}",
+           finding.confidence, finding.in_tests)
+          for number, finding in enumerate(result.malicious_findings, 1)),
+        *((f"finding-{number}", finding, f"{finding.name}, in {_first_place(finding)}",
+           finding.confidence, finding.in_tests)
+          for number, finding in enumerate(result.findings, 1)),
+        *((f"code-{number}", finding, f"{finding.name}, in {finding.path}:{finding.line}",
+           finding.confidence, finding.in_tests)
+          for number, finding in enumerate(result.code_findings, 1)),
+        *((f"dependency-{number}", finding,
+           f"{finding.name} {finding.version}, with known weaknesses", "high", False)
+          for number, finding in enumerate(result.dependency_findings, 1)),
+    ]
+    # Only what is serious and probably real. The sort keeps the order of equals, so
+    # planted code comes first, and then secrets.
+    urgent = sorted(
+        (entry for entry in everything
+         if entry[1].severity in _URGENT and entry[3] == "high" and not entry[4]),
+        key=lambda entry: SEVERITIES.index(entry[1].severity),
+    )
+    if not urgent or len(everything) <= _MAX_FIRST:
+        return ""
+    items = "".join(
+        f'<li><a href="#{anchor}">{_text(label)}</a> ({_text(finding.severity)})</li>'
+        for anchor, finding, label, *_ in urgent[:_MAX_FIRST]
+    )
+    more = len(urgent) - _MAX_FIRST
+    rest = f"<p>After these, {more} more are critical or high.</p>" if more > 0 else ""
+    return f"""<section class="start" id="fix-first">
+<h2>Fix these first</h2>
+<ol>{items}</ol>
+{rest}</section>"""
+
+
+def _first_place(finding: Finding | MaliciousFinding) -> str:
+    place = finding.locations[0]
+    return f"{place.path}:{place.line}" if place.kind == "file" else f"a {place.kind}"
 
 
 def _filters(
@@ -153,7 +198,7 @@ def _filters(
     choices = [
         ("kind", "Type", [
             ("secret", "Secrets", len(findings)),
-            ("malicious", "Malicious code", len(suspects)), ("code", "Risky code", len(code)),
+            ("malicious", "Malicious code", len(suspects)), ("code", "Risky code and settings", len(code)),
             ("dependency", "Dependencies", len(dependencies)),
         ]),
         ("severity", "Severity", [
@@ -242,10 +287,13 @@ def _code_card(number: int, finding: CodeFinding) -> str:
     origin = wording.origin(finding.last_changed, "line last changed")
     steps = "".join(f"<li>{_text(step)}</li>" for step in finding.fix)
     doubt = (
-        "<p>This one may be a false alarm. Check whether a visitor can really "
-        "influence this line.</p>"
+        "<p>This one may be a false alarm. Check whether "
+        + ("this file is used for something that others can reach"
+           if wording.is_setting(finding) else "a visitor can really influence this line")
+        + ".</p>"
         if finding.confidence == "low" else ""
     )
+    standards = wording.standards(finding)
     return f"""<article id="code-{number}" data-kind="code" data-severity="{severity}" \
 data-status="current" data-files="{_files(finding)}" \
 data-confidence="{_text(finding.confidence)}">
@@ -256,7 +304,8 @@ data-confidence="{_text(finding.confidence)}">
 {_note(finding, "This file is")}<p data-search>{_text(origin[0].upper() + origin[1:])}.</p>
 <h3>How to fix it</h3>
 {doubt}<ol>{steps}</ol>
-<p class="quiet">Rule: {_text(finding.rule_id)}. Confidence: {_text(finding.confidence)}.</p>
+<p class="quiet">Rule: {_text(finding.rule_id)}. Confidence: {_text(finding.confidence)}.\
+{f" {_text(standards)}." if standards else ""}</p>
 </article>"""
 
 
@@ -371,8 +420,8 @@ author is whoever the commit names, and git does not check that, so it is not pr
 </section>"""
 
 _CODE_START = """<section class="start" id="risky-code">
-<h2>Risky code</h2>
-<p>These lines are in the code of the last commit. Open each file at the line shown, check whether the description fits, and follow the steps.</p>
+<h2>Risky code and settings</h2>
+<p>These lines are in the files of the last commit. Open each file at the line shown, check whether the description fits, and follow the steps.</p>
 <p>LeakTrail follows a value only inside one function, so it misses some weaknesses.
 It can also report code that is safe for a reason it does not see.</p>
 </section>"""
