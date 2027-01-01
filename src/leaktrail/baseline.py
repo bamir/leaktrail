@@ -8,7 +8,8 @@ version never changes, and stays in the history when the file is edited.
 import json
 from collections import Counter
 
-from leaktrail.findings import CodeFinding, DependencyFinding, Finding
+from leaktrail.detectors.malicious import WHOLE_FILE
+from leaktrail.findings import CodeFinding, DependencyFinding, Finding, MaliciousFinding
 from leaktrail.scanner import ScanResult
 
 FORMAT_VERSION = 1
@@ -22,13 +23,8 @@ def render(result: ScanResult) -> str:
     # The paths of secrets are only there for people who read the file.
     baseline = {
         "format_version": FORMAT_VERSION,
-        "secrets": [
-            {"rule_id": rule_id, "object_id": object_id, "line": line, "path": path}
-            for rule_id, object_id, line, path in sorted({
-                (finding.rule_id, place.object_id, place.line, place.path)
-                for finding in result.findings for place in finding.locations
-            })
-        ],
+        "secrets": _places(result.findings),
+        "malicious": _places(result.malicious_findings),
         "code": [
             {"rule_id": rule_id, "path": path, "commit": commit, "count": count}
             for (rule_id, path, commit), count in sorted(
@@ -45,6 +41,16 @@ def render(result: ScanResult) -> str:
     return json.dumps(baseline, indent=2, ensure_ascii=True)
 
 
+def _places(findings: list[Finding] | list[MaliciousFinding]) -> list[dict]:
+    return [
+        {"rule_id": rule_id, "object_id": object_id, "line": line, "path": path}
+        for rule_id, object_id, line, path in sorted({
+            (finding.rule_id, place.object_id, place.line, place.path)
+            for finding in findings for place in finding.locations
+        })
+    ]
+
+
 def hide_known(result: ScanResult, text: str) -> None:
     """Take the findings of a baseline out of a result, and count them."""
     try:
@@ -53,7 +59,8 @@ def hide_known(result: ScanResult, text: str) -> None:
             raise BaselineError("it was made by another version of LeakTrail")
         places = {
             (entry["rule_id"], entry["object_id"], entry["line"])
-            for entry in baseline["secrets"]
+            # Files from before version 0.10 have no list of malicious code.
+            for entry in [*baseline["secrets"], *baseline.get("malicious", [])]
         }
         code = Counter()
         for entry in baseline["code"]:
@@ -70,6 +77,9 @@ def hide_known(result: ScanResult, text: str) -> None:
 
     before = _count(result)
     result.findings = [f for f in result.findings if not _is_known(f, places)]
+    result.malicious_findings = [
+        f for f in result.malicious_findings if not _is_known(f, places)
+    ]
     new = []
     for finding in result.code_findings:
         key = _code_key(finding)
@@ -89,9 +99,11 @@ def hide_known(result: ScanResult, text: str) -> None:
     result.baseline_hidden = before - _count(result)
 
 
-def _is_known(finding: Finding, places: set[tuple[str, str, int]]) -> bool:
-    # One place is enough. The others are copies of the same secret.
-    return any(
+def _is_known(finding: Finding | MaliciousFinding, places: set[tuple[str, str, int]]) -> bool:
+    # One place is enough, because the others are copies of the same thing. Only
+    # for findings about a whole file, every version has to be known.
+    enough = all if finding.rule_id in WHOLE_FILE else any
+    return enough(
         (finding.rule_id, place.object_id, place.line) in places
         for place in finding.locations
     )
@@ -110,5 +122,6 @@ def _dependency_key(finding: DependencyFinding) -> tuple[str, str, str]:
 
 def _count(result: ScanResult) -> int:
     return (
-        len(result.findings) + len(result.code_findings) + len(result.dependency_findings)
+        len(result.findings) + len(result.malicious_findings)
+        + len(result.code_findings) + len(result.dependency_findings)
     )

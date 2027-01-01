@@ -1,6 +1,6 @@
 # Architecture
 
-All five steps are built. Risky code and dependencies are checked by separate steps, described under [Risky code](#risky-code) and [Dependencies](#dependencies).
+All five steps are built. Malicious code, risky code and dependencies are checked by separate steps, described under [Malicious code](#malicious-code), [Risky code](#risky-code) and [Dependencies](#dependencies).
 
 ## Overview
 
@@ -101,6 +101,31 @@ The HTML report has two more protections:
 
 `--output` writes to a temporary file first and then moves it into place, so a failed save leaves no partial report. It refuses to write to a symbolic link, or through a linked folder inside the scanned repository, because a hostile repository could point one at any of the user's files.
 
+## Malicious code
+
+`detectors/malicious.py` looks for known tricks of attackers in every file version of the history, during the same single pass. The [rules](RULES.md#malicious-code) are regular expressions, because following values through the code would be too slow for a whole history.
+
+- The end of the file name decides which patterns are tried. Without a known one, the first line (`#!`) or `<?php` does. Files for people to read, such as `.md` and `.txt`, are left out, because they often describe attacks.
+- A pattern runs only if the text contains certain plain words.
+- Each line counts once. The same code in several files or file versions is one finding.
+- A line that is only a comment is ignored.
+- A copy in a file for people to read does not count as still being there.
+- git gives one path for each file version. If the newest copy of some code is in a file for
+  people to read, such as a `.txt`, an older copy under another name is not checked.
+
+**Where it is now.** The context step tells who added the code and when, as for secrets. `git ls-tree` then lists the last commit of every local branch, and of every branch of a server as it was last fetched. Branches with the same files are read once. This runs only when something was found. Code that only a tag or a stash has counts as history.
+
+**Severity.** A finding with low confidence goes down one level if it is only in tests, documentation or examples. One with high confidence does not, because attackers have hidden code in test files too.
+
+**Known limits**
+
+- Only the tricks in the list are found. An attacker who knows the list can avoid it.
+- Binary files are not read, so code in compiled programs, archives and real pictures is missed.
+- A file version is checked under one of its names. If a harmless name such as `notes.txt` comes first, a copy called `page.php` is missed.
+- At most 50 lines are reported for one file version.
+- Security tools and their tests contain such patterns on purpose, and are reported.
+- The code is not shown, because it could contain a secret.
+
 ## Risky code
 
 This step reads only the files at `HEAD`. Their contents come from the same single pass over the history, so no file is read twice. The end of the file name decides the language:
@@ -199,7 +224,7 @@ This step runs only with `--check-dependencies`. It is the only part of LeakTrai
 **Staged files.** `leaktrail staged` compares the index with the last commit and reads both versions of each changed file. A secret is new if no old version of any changed file contains it, so moving a file or editing around an old secret does not stop a commit.
 
 - `git commit -a` prepares the commit in a separate index and names it in `GIT_INDEX_FILE`. The check reads that one.
-- Only the secret rules run here, not the checks for risky code. Commit messages are not checked.
+- Only the secret rules run here, not the checks for malicious or risky code. Commit messages are not checked.
 
 **The hook.** `leaktrail install-hook` writes `pre-commit` in the hooks folder of the repository. It never replaces a file, and does not write to a folder named by `core.hooksPath`, which can be shared between repositories. The hook starts Python with `-P`, so that a file named `leaktrail.py` in the repository is not run instead.
 
@@ -208,6 +233,7 @@ This step runs only with `--check-dependencies`. It is the only part of LeakTrai
 | Finding | Recognized by |
 |---|---|
 | Secret | Rule, file version and line of any place where it was found. A file version never changes and stays in the history, so an old secret is still recognized after its file is edited, moved or copied |
+| Malicious code | The same as a secret, so a copy of known code stays hidden, but other data to decode is new. If that data is in a variable elsewhere in the file, a change of it is not noticed. Findings about a whole file, such as scrambled JavaScript, are shown again after any change to that file |
 | Risky code | Rule, path and the commit that last changed the line. Adding lines above it changes nothing, but editing the line makes it a new finding |
 | Dependency | Name, version and all its weaknesses. A weakness published later makes it a new finding |
 
@@ -250,6 +276,7 @@ src/leaktrail/
   scanner.py      runs the detectors over the history
   workers.py      checks texts, on several processors if there are many
   detectors/      rule matching and randomness scoring
+    malicious.py  patterns of planted code
     php/          checks for risky PHP code
     code/         checks for risky code in the other languages
   rules/          rule files

@@ -8,12 +8,14 @@ from dataclasses import dataclass, field
 
 from leaktrail import context
 from leaktrail.dependencies import files, osv
-from leaktrail.detectors import Detector, generic
+from leaktrail.detectors import Detector, generic, malicious
 from leaktrail.detectors.code import language_of
 from leaktrail.detectors.code.language import Problem
 from leaktrail.detectors.places import is_test_or_docs
 from leaktrail.detectors.rules import SEVERITIES, Rule
-from leaktrail.findings import CodeFinding, DependencyFinding, Finding, Vulnerability
+from leaktrail.findings import (
+    CodeFinding, DependencyFinding, Finding, MaliciousFinding, Vulnerability,
+)
 from leaktrail.history import (
     DEFAULT_MAX_BYTES, HistoryError, Item, ReadStats, Repository,
 )
@@ -40,6 +42,7 @@ class ScanResult:
     is_shallow: bool = False
     # False when git could not tell who added the secrets or what HEAD contains.
     context_complete: bool = True
+    malicious_findings: list[MaliciousFinding] = field(default_factory=list)
 
 
 @dataclass
@@ -48,6 +51,15 @@ class _Secret:
 
     rule: Rule
     masked: str
+    places: list[context.Place] = field(default_factory=list)
+
+
+@dataclass
+class _Suspect:
+    """Code that looks malicious, while scanning."""
+
+    rule_id: str
+    is_sure: bool
     places: list[context.Place] = field(default_factory=list)
 
 
@@ -74,6 +86,7 @@ def scan(
     # on every run, so a weak password cannot be guessed from the hash.
     key = secrets.token_bytes(32)
     found: dict[bytes, _Secret] = {}
+    suspects: dict[bytes, _Suspect] = {}
     current, manifests = _current_files(repository, result, check_dependencies)
     dependencies = files.Dependencies()
     manifest_paths = {path for paths in manifests.values() for path in paths}
@@ -85,6 +98,13 @@ def scan(
     )
     for item, checked in check_all(detector, key, tasks, processes):
         _add(item, checked, rules, found)
+        for match in checked.suspects:
+            suspect = suspects.setdefault(
+                match.fingerprint, _Suspect(match.rule_id, match.is_sure)
+            )
+            suspect.places.append(
+                context.Place(item.kind, item.object_id, item.path, match.line)
+            )
         if checked.problems is not None:
             problems[item.object_id] = checked.problems
         if item.kind == "file":
@@ -98,18 +118,66 @@ def scan(
     redact = functools.lru_cache(maxsize=10_000)(detector.redact)
     known = context.load(
         repository,
-        [place for secret in found.values() for place in secret.places],
+        [place for group in (found, suspects) for entry in group.values()
+         for place in entry.places],
         redact,
     )
     result.context_complete = known.complete
     result.findings = [_finding(secret, known) for secret in found.values()]
     result.findings.sort(key=_order)
+    result.malicious_findings = _malicious_findings(repository, result, suspects, known)
     result.code_findings = _code_findings(repository, result, problems, redact)
     if check_dependencies:
         if manifests or dependencies.unreadable:
             result.dependencies_complete = False
         _check_dependencies(dependencies, result, redact)
     return result
+
+
+def _malicious_findings(
+    repository: Repository,
+    result: ScanResult,
+    suspects: dict[bytes, _Suspect],
+    known: context.Context,
+) -> list[MaliciousFinding]:
+    files = {place.object_id for suspect in suspects.values() for place in suspect.places}
+    branches = context.on_branches(
+        repository, files, known.redact, malicious.is_document
+    )
+    if branches is None:
+        result.context_complete = False
+    findings = []
+    for suspect in suspects.values():
+        rule = malicious.rules()[suspect.rule_id]
+        introduced, locations = known.describe(suspect.places, malicious.is_document)
+        states = {location.still_present for location in locations}
+        in_tests = all(is_test_or_docs(location.path) for location in locations)
+        findings.append(MaliciousFinding(
+            rule_id=rule.id,
+            name=rule.name,
+            # A sure sign stays as serious as it is, because attackers hide code
+            # in tests too.
+            severity=(
+                _one_lower(rule.severity) if in_tests and not suspect.is_sure
+                else rule.severity
+            ),
+            confidence="high" if suspect.is_sure else "low",
+            still_present=True if True in states else None if None in states else False,
+            branches=None if branches is None else tuple(sorted({
+                name for place in suspect.places for name in branches.get(place.object_id, ())
+            })),
+            introduced=introduced,
+            locations=locations,
+            description=rule.description,
+            fix=rule.fix,
+            in_tests=in_tests,
+        ))
+    findings.sort(key=lambda finding: (
+        SEVERITIES.index(finding.severity), finding.in_tests, finding.confidence == "low",
+        finding.still_present is False, not finding.branches, finding.rule_id,
+        finding.locations[0].path, finding.locations[0].line, finding.locations[0].object_id,
+    ))
+    return findings
 
 
 def _current_files(

@@ -1,0 +1,180 @@
+# What LeakTrail says about each kind of code that looks planted.
+# The checks themselves are in src/leaktrail/detectors/malicious.py. See docs/RULES.md.
+
+[[rules]]
+id = "mal-known-web-shell"
+name = "Well-known web shell"
+severity = "critical"
+description = "This file has the marker of a web shell, a page that lets an attacker control the server."
+fix = [
+  "Take the site offline, or block this file, until it is removed.",
+  "Delete the file. Look for others that were added or changed around the same time.",
+  "Change every password and key that the server could read, such as those of the database.",
+  "Find out how it got there. Update the site and its plugins, and check who can push to this repository.",
+]
+
+[[rules]]
+id = "mal-web-shell"
+name = "Runs what a visitor sends"
+severity = "critical"
+description = "A visitor can send a command in a request, and this line runs it. Web shells and backdoors work this way."
+fix = [
+  "Take the site offline, or block this file, until it is removed.",
+  "Remove the code. If nobody on your team can explain the file, delete all of it.",
+  "Change every password and key that the server could read, such as those of the database.",
+  "Find out how it got there. Update the site and its plugins, and check who can push to this repository.",
+]
+
+[[rules]]
+id = "mal-hidden-code"
+name = "Disguised code that is decoded and run"
+severity = "critical"
+description = "The real code is stored in a form that people cannot read, and is decoded just before it runs. Attackers do this to hide what it does."
+fix = [
+  "Do not run this code to find out what it does.",
+  "Ask the person who added it for the readable version. Some sellers of plugins disguise their code too, so check whether it came from one.",
+  "If nobody can explain it, remove it, and look for other changes by the same person or from the same time.",
+  "If it has already run somewhere, change the passwords and keys that it could read there.",
+]
+
+[[rules]]
+id = "mal-hidden-name"
+name = "Function name written so that it is hard to find"
+severity = "high"
+description = "The name of a dangerous function is put together from pieces or codes, so that a search does not find it."
+fix = [
+  "Look at what the code around it does, without running it.",
+  "Ask the person who added it why the name is hidden. Some plugins do it only to pass an automatic review.",
+  "If nobody can explain it, remove it, and look for other changes by the same person or from the same time.",
+]
+
+[[rules]]
+id = "mal-remote-code"
+name = "Downloads code and runs it"
+severity = "critical"
+description = "This runs whatever another computer sends. Its owner can change the code at any time, and nobody would see that in this repository."
+fix = [
+  "Check whether you know and trust the address. Do not open it in a browser.",
+  "If nobody can explain it, remove it, and change the passwords and keys on every computer where it has run.",
+  "If you need the download, save a fixed version in the repository, or compare its checksum before running it.",
+]
+
+[[rules]]
+id = "mal-install-script"
+name = "Install step that downloads or runs hidden code"
+severity = "high"
+description = "This runs by itself when someone installs the project or opens its folder. Attackers use such steps to take over the computers of developers."
+fix = [
+  "Do not install the project or open it in an editor until you know what this step does. With npm, --ignore-scripts skips such steps.",
+  "Check the address and the file that it loads. If nobody can explain them, remove the step.",
+  "If it has already run, change the passwords and keys on that computer, including those for npm, GitHub and cloud accounts.",
+]
+
+[[rules]]
+id = "mal-reverse-shell"
+name = "Gives another computer control"
+severity = "critical"
+description = "This connects to another computer and lets it run commands here. It is known as a reverse shell."
+fix = [
+  "Disconnect every computer where this may have run, and look for other traces of an attack.",
+  "Remove the code, unless it belongs to a security test that your team agreed on.",
+  "Change the passwords and keys on those computers.",
+]
+
+[[rules]]
+id = "mal-sends-secrets"
+name = "Sends passwords or keys to an outside address"
+severity = "critical"
+description = "This collects passwords, keys or environment variables, and sends them to another computer."
+fix = [
+  "Check whether the address belongs to you. Even then, do not send all environment variables or passwords.",
+  "If nobody can explain it, remove it.",
+  "If it has ever run, change every password and key that it could read, starting with those of customers and cloud accounts.",
+]
+
+[[rules]]
+id = "mal-throwaway-address"
+name = "Uses an address made for catching data"
+severity = "medium"
+description = "Services like this one show whatever is sent to them. Developers use them for testing, and attackers use them to collect stolen data."
+fix = [
+  "Ask the person who added it what it is for, and what is sent there.",
+  "If it is left over from a test, remove it. Otherwise find out what was sent, and change any password or key in it.",
+]
+
+[[rules]]
+id = "mal-crypto-miner"
+name = "Cryptocurrency miner"
+severity = "high"
+description = "This uses the computer of a server or a visitor to earn cryptocurrency for someone."
+fix = [
+  "Remove it, unless mining is the purpose of this project.",
+  "A miner usually arrives through another hole. Find out how it got there, and look for other files from the same time.",
+  "Change the passwords and keys of the servers where it ran.",
+]
+
+[[rules]]
+id = "mal-hidden-admin"
+name = "User hidden from the list of users"
+severity = "high"
+description = "This leaves a user out of the list in WordPress. Attackers hide their own administrator account this way."
+fix = [
+  "Look up the users directly in the database, and delete any administrator that you do not know.",
+  "Remove the code. Some plugins hide an account for support, so check first whether it belongs to one.",
+  "Change the passwords of all administrators, and the security keys in wp-config.php.",
+]
+
+[[rules]]
+id = "mal-php-in-image"
+name = "PHP code in a picture"
+severity = "critical"
+description = "A file that looks like a picture holds PHP code, or the server is told to run such files. Attackers hide web shells this way."
+fix = [
+  "Delete the file or the setting. A picture never needs PHP code.",
+  "Look for the code that loads it, and for other files from the same time.",
+  "Stop the server from running PHP in folders for uploads.",
+  "Change every password and key that the server could read, such as those of the database.",
+]
+
+[[rules]]
+id = "mal-out-of-sight"
+name = "Code pushed out of sight"
+severity = "high"
+description = "A long row of spaces moves this code past the right edge of the screen, so that people who read the file do not see it."
+fix = [
+  "Turn on line wrapping in your editor, and read the whole line. Do not run it.",
+  "If nobody can explain it, remove it, and look for other changes by the same person.",
+  "If it has already run, change the passwords and keys on those computers.",
+]
+
+[[rules]]
+id = "mal-invisible-text"
+name = "Text made of invisible characters"
+severity = "high"
+description = "There is a long row of characters here that no editor shows. Attackers hide code in them."
+fix = [
+  "Delete the line and type it again, or restore the version from before it was added.",
+  "Look nearby for code that reads these characters, and remove it.",
+  "If it has already run, change the passwords and keys on those computers.",
+]
+
+[[rules]]
+id = "mal-reordered-text"
+name = "Characters that change the order of the text"
+severity = "medium"
+description = "Invisible characters here show the text in another order than the computer reads it, so the code can do something else than it seems to. Attackers use this to hide changes from reviewers."
+fix = [
+  "Turn on the display of invisible characters in your editor, and check what the line really says.",
+  "If the characters are not needed for text in such a language, remove them.",
+]
+
+[[rules]]
+id = "mal-scrambled-code"
+name = "Scrambled JavaScript"
+severity = "medium"
+description = "A tool made this code unreadable on purpose. Some companies do this to protect their code, and attackers do it to hide what it does."
+fix = [
+  "Find out where the file came from, and compare it with the original.",
+  "Replace it with the readable version, or install the package from its official source.",
+  "If nobody knows where it came from, remove it.",
+]

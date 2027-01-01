@@ -22,7 +22,7 @@ _REPORTS = {"text": terminal, "json": json, "html": html}
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="leaktrail",
-        description="Find secrets and security weaknesses buried in git history.",
+        description="Find secrets, malicious code and security weaknesses buried in git history.",
         epilog="Not released yet: it can miss secrets, so do not make it your only protection.",
     )
     parser.add_argument(
@@ -31,9 +31,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="command")
     scan_parser = commands.add_parser(
         "scan",
-        help="search the history for secrets, and the current code for weaknesses",
-        description="Search every branch and tag of a git repository for secrets. "
-        "Secrets are masked in the output. The code in the last commit is also "
+        help="search the history for secrets and malicious code, and the current code for "
+        "weaknesses",
+        description="Search every branch and tag of a git repository for secrets, and for "
+        "known patterns of malicious code. Secrets are masked in the output. The code in the last commit is also "
         "checked for risky patterns, in PHP, Python, JavaScript, TypeScript, Java, "
         "C# and Go.",
         epilog="Everything runs on this computer, except --check-dependencies. "
@@ -198,10 +199,12 @@ def _scan(parser: argparse.ArgumentParser, arguments: argparse.Namespace) -> int
         "" if result.dependencies is None
         else f" and {len(result.dependency_findings)} dependencies with known weaknesses"
     )
+    suspects = len(result.malicious_findings)
     print(
         f"Found {len(result.findings)} possible secrets"
         f"{',' if dependencies else ' and'} "
         f"{len(result.code_findings)} places with risky code{dependencies}. "
+        + (f"Found {suspects} signs of malicious code. " if suspects else "") +
         f"Report saved to {terminal.escape(str(output))}"
     )
     return code
@@ -214,7 +217,8 @@ def _is_failure(result: ScanResult, fail_on: str | None) -> bool:
     return any(
         finding.severity in serious
         for finding in (
-            *result.findings, *result.code_findings, *result.dependency_findings
+            *result.findings, *result.malicious_findings, *result.code_findings,
+            *result.dependency_findings,
         )
     )
 

@@ -47,6 +47,27 @@ class Finding:
 
 
 @dataclass(frozen=True)
+class MaliciousFinding:
+    """Code that looks planted, with every place in the history that has it.
+
+    The code itself is left out, because it could contain a secret.
+    """
+
+    rule_id: str
+    name: str
+    severity: str
+    confidence: str
+    still_present: bool | None  # in the files at HEAD; None when not known
+    # The branches whose last commit has it. None when not known.
+    branches: tuple[str, ...] | None
+    introduced: Origin | None
+    locations: tuple[Location, ...]
+    description: str
+    fix: tuple[str, ...]
+    in_tests: bool = False  # only found in tests, documentation or examples
+
+
+@dataclass(frozen=True)
 class CodeFinding:
     """Risky code in a file at HEAD.
 

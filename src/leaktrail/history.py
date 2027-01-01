@@ -164,6 +164,41 @@ class Repository:
             _stop(listing)
             errors.close()
 
+    def branches(self) -> dict[str, list[str]]:
+        """Return the names of the branches for each different set of files.
+
+        The key is the id of the folder in the last commit of these branches. This
+        includes the branches of a server, as they were when last downloaded.
+        """
+        names: dict[str, list[str]] = {}
+        listing = self._run(
+            "for-each-ref", "--format=%(tree) %(symref) %(refname)", "refs/heads", "refs/remotes"
+        )
+        for line in listing.splitlines():
+            tree, pointer, name = line.split(b" ", 2)
+            # "origin/HEAD" is only another name for a branch.
+            if tree and not pointer:
+                names.setdefault(tree.decode(), []).append(
+                    name.split(b"/", 2)[2].decode("utf-8", "replace")
+                )
+        return names
+
+    def files_in(self, tree: str, files: Collection[str]) -> Iterator[tuple[str, str]]:
+        """Yield (file version, path) for each given file version in a folder."""
+        listing = self._start(
+            "ls-tree", "-r", "-z", "--full-tree", tree, stderr=subprocess.DEVNULL
+        )
+        try:
+            for entry in _split(listing.stdout):
+                details, _, path = entry.partition(b"\t")
+                object_id = details.split(b" ")[2].decode()
+                if object_id in files:
+                    yield object_id, path.decode("utf-8", "replace")
+            if listing.wait() != 0:
+                raise HistoryError("git could not list the files of a branch")
+        finally:
+            _stop(listing)
+
     def current_paths(self, files: Collection[str]) -> dict[str, set[str]]:
         """Return the paths at HEAD of each given file version that is there."""
         paths: dict[str, set[str]] = {}

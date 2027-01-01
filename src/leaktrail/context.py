@@ -35,9 +35,14 @@ class Context:
     headers: dict[str, bytes] = field(default_factory=dict)
     complete: bool = True
 
-    def describe(self, places: list[Place]) -> tuple[Origin | None, tuple[Location, ...]]:
-        """Return where a secret first appeared, and everywhere it was found."""
-        found = [entry for place in places for entry in self._locate(place)]
+    def describe(
+        self, places: list[Place], ignored: Callable[[str], bool] = lambda path: False
+    ) -> tuple[Origin | None, tuple[Location, ...]]:
+        """Return where something first appeared, and everywhere it was found.
+
+        Copies of a file at a path that is ignored do not count.
+        """
+        found = [entry for place in places for entry in self._locate(place, ignored)]
         # A tag has no position, so it only counts when nothing else was found.
         first = min(
             (entry for entry in found if entry[0] is not None),
@@ -64,7 +69,9 @@ class Context:
         # Hiding a secret in two file names can make them equal.
         return origin, tuple(dict.fromkeys(location for _, location in found))
 
-    def _locate(self, place: Place) -> list[tuple[int | None, Location]]:
+    def _locate(
+        self, place: Place, ignored: Callable[[str], bool]
+    ) -> list[tuple[int | None, Location]]:
         location = Location(
             kind=place.kind,
             object_id=place.object_id,
@@ -82,7 +89,8 @@ class Context:
         added = self.added.get(place.object_id, {})
         current = (self.current or {}).get(place.object_id, set())
         entries = []
-        for path in added.keys() | current or {place.path}:
+        paths = {path for path in added.keys() | current if not ignored(path)}
+        for path in paths or {place.path}:
             position, commit = added.get(path, (None, None))
             entries.append(
                 (
@@ -145,12 +153,37 @@ def load(
         context.added.clear()
         context.positions.clear()
         context.complete = False
-    commits = {min(paths.values())[1] for paths in context.added.values()}
+    # One of every path, because some of the paths may not count later.
+    commits = {commit for paths in context.added.values() for _, commit in paths.values()}
     try:
         context.headers.update(repository.headers(commits | messages | tags))
     except HistoryError:
         context.complete = False
     return context
+
+
+def on_branches(
+    repository: Repository,
+    files: set[str],
+    redact: Callable[[str], str],
+    ignored: Callable[[str], bool],
+) -> dict[str, set[str]] | None:
+    """Find the branches whose last commit has each of these file versions.
+
+    Copies at a path that is ignored do not count.
+    Returns None if git could not tell.
+    """
+    found: dict[str, set[str]] = {}
+    if not files:
+        return found
+    try:
+        for tree, names in repository.branches().items():
+            for object_id, path in repository.files_in(tree, files):
+                if not ignored(path):
+                    found.setdefault(object_id, set()).update(map(redact, names))
+    except HistoryError:
+        return None
+    return found
 
 
 def last_changes(
