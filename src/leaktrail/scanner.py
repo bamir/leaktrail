@@ -78,7 +78,7 @@ def scan(
     dependencies = files.Dependencies()
     manifest_paths = {path for paths in manifests.values() for path in paths}
     problems: dict[str, list[tuple[bytes, Problem]]] = {}
-    rules = {rule.id: rule for rule in (generic.RULE, *detector.rules)}
+    rules = {rule.id: rule for rule in (*generic.RULES, *detector.rules)}
     tasks = (
         (item, current.get(item.object_id) if item.kind == "file" else None)
         for item in repository.read(result.stats, max_bytes)

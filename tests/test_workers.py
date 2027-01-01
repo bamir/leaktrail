@@ -55,10 +55,11 @@ def test_a_process_that_stops_is_an_error_and_not_an_empty_result(repo, monkeypa
     "MASTERKEY=abcdef123456\nPwd=abc123!x\n", 'c = "Server=a; Password=abc123!x;"',
     '"pwd=abc123!x"', "tokens_secret_password = 'abc123!x'", "monkey = 'abcdef123456'",
     "passwordpassword='abc123!x' secret:'abcdef123456'", "PASSPHRASE = `abc123!x`",
-    "İpassword = 'abc123!x'", "",
+    "İpassword = 'abc123!x'", "", "x --db-password=abc123!x DB_PASS=abc123!x bypass=abc123!x",
+    "?consumer_key=abcdef123456&pw=abc123!x", "Bearer " + "abcdef123456" * 3,
 ])
 def test_trying_only_at_names_finds_the_same(text, monkeypatch):
-    quick = [list(spans) for spans in generic.find(text, "a.env")]
+    quick = [list(spans) for _, spans in generic.find(text, "a.env")]
     apply = generic._apply
-    monkeypatch.setattr(generic, "_apply", lambda pattern, text, _: apply(pattern, text, None))
-    assert quick == [list(spans) for spans in generic.find(text, "a.env")]
+    monkeypatch.setattr(generic, "_apply", lambda pattern, text, _, *more: apply(pattern, text, None, *more))
+    assert quick == [list(spans) for _, spans in generic.find(text, "a.env")]
