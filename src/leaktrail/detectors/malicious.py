@@ -462,7 +462,8 @@ def _install_scripts(text: str, lowered: str) -> Iterator[Suspicion]:
 _SCRAMBLED = re.compile(r"\b(?:var|let|const|function)\s{1,5}_0x[0-9a-f]{4,8}\b")
 # Long runs of characters without a shape. Emoji use one or a few of them.
 _INVISIBLE = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]{8}|[\U000e0000-\U000e007f]{12}")
-# Next to Hebrew or Arabic letters, such characters are normal.
+# Only the ones that start text from right to left. They are normal next to Hebrew
+# or Arabic letters.
 _REORDERED = re.compile(
-    "[\u202a\u202b\u202d\u202e\u2066\u2067\u2068](?![^\n]{0,20}[\u0590-\u08ff])"
+    "[\u202b\u202e\u2067](?![^\n]{0,20}[\u0590-\u08ff])"
 )

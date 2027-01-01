@@ -153,6 +153,7 @@ HARMLESS = [
     ("x.py", "exec(compile(source, name, 'exec')); eval(config.get('x'))"),
     ("x.py", "requests.post(u, data=os.environ['A']); requests.get(u, auth=os.environ.get('B'))"),
     ("x.php", "<?php return ['a' => '\u202b\u0627\u0631'];"),
+    ("x.js", "const names = '\u202aNorsk (nynorsk)\u202c, Nouormand'"),
     ("x.py", "os.dup2(log.fileno(), 1)"),
     ("x.sh", "curl -fsSL https://get.docker.com | sh"),
     ("x.sh", "curl http://127.0.0.1:8080/health && sh run.sh; curl http://192.168.1.4/x | sh"),
