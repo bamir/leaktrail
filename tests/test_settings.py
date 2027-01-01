@@ -9,6 +9,7 @@ from leaktrail.detectors.code.language import TooDeep
 from leaktrail.detectors.languages import ALL, language_of
 from leaktrail.detectors.config import SETTINGS, yaml
 from leaktrail.scanner import scan
+from examples_malicious import clean
 from sample_repo import SampleRepo
 from test_context import commit
 
@@ -73,6 +74,14 @@ RISKY = {
     "actions-untrusted-checkout": [
         (WORKFLOW, workflow("pull_request_target", THEIR_CODE + BUILD), 8, True),
         (WORKFLOW, workflow("pull_request_target", THEIR_CODE), 8, False),
+        # The settings can come before the action.
+        (WORKFLOW, workflow("workflow_run", "- with:\n    ref: ${{ github.head_ref }}\n"
+                                            "  uses: actions/checkout@v7\n" + BUILD), 7, True),
+        # Everyone but one bot is no guard.
+        (WORKFLOW, workflow("pull_request_target", THEIR_CODE + BUILD,
+                            "    if: github.actor != 'a[bot]'\n"), 9, True),
+        (WORKFLOW, workflow("pull_request_target", THEIR_CODE + BUILD,
+                            "    if: github.actor == 'me'\n"), 9, False),
         (WORKFLOW, workflow("pull_request_target", THEIR_CODE + BUILD,
                             "    if: contains(github.event.pull_request.labels.*.name, 'ok')\n"), 9, False),
     ],
@@ -88,6 +97,7 @@ RISKY = {
     "docker-root": [
         ("Dockerfile", "FROM node:24 AS a\nUSER node\nFROM debian:13\nCMD [\"a\"]\n", 3, False),
         ("Dockerfile", "FROM debian:13\nUSER app\nRUN a\nUSER root\nCMD a\n", 4, True),
+        ("Dockerfile", "FROM debian:13\nUSER root\nUSER \t \nCMD a\n", 2, True),
         ("api.dockerfile", "FROM debian:13 AS a\nUSER 0:0\nFROM a\nCMD a\n", 3, True),
     ],
     "docker-unpinned-image": [
@@ -102,8 +112,10 @@ RISKY = {
         (WORKFLOW, workflow("push", "- run: |\n    curl --insecure https://a.com\n"), 7, True),
     ],
     "unencrypted-download": [
-        ("a.sh", "curl -s http://example.com/i.sh | sudo bash\n", 1, True),
-        ("Dockerfile", "FROM a:1\nRUN ls && wget -O- \\\n  http://example.com/i | sh\n", 2, True),
+        ("a.sh", "cu~rl -s http://example.com/i.sh | sudo ba~sh\n", 1, True),
+        ("Dockerfile", "FROM a:1\nRUN ls && wg~et -O- \\\n  http://example.com/i | s~h\n", 2, True),
+        ("a.sh", "cu~rl http://localhost.example.com/a | s~h\n", 1, True),
+        ("a.sh", "echo 'a # b'; cu~rl http://example.com/a | s~h\n", 1, True),
     ],
     "container-privileged": [
         ("docker-compose.yml", COMPOSE + "    privileged: true\n", 4, True),
@@ -122,6 +134,8 @@ RISKY = {
     "database-port": [
         ("docker-compose.yml", COMPOSE + '    ports:\n      - "5433:5432"\n', 5, False),
         ("docker-compose.yml", COMPOSE + '    ports: ["0.0.0.0:6379:6379"]\n', 4, False),
+        ("docker-compose.yml", COMPOSE + "    ports:\n      - target: 5432\n"
+                                         '        published: "5433"\n', 5, False),
     ],
     "default-password": [
         ("docker-compose.yml", COMPOSE + "    environment:\n      POSTGRES_PASSWORD: postgres\n",
@@ -208,9 +222,12 @@ SAFE = [
     ("Dockerfile", f"FROM a@sha256:{'1a' * 32}\nUSER $NAME\nCMD a\n"),
     ("Dockerfile", "FROM node:24 AS a\nRUN b\nFROM scratch\nCOPY --from=a /b /\n"),
     ("Dockerfile", "FROM gcr.io/distroless/static:nonroot\nCMD a\n"),
-    ("a.sh", "# curl -k https://a.com\ncurl -K file https://a.com\ncurl -fsS https://a.com | sh\n"),
-    ("a.sh", "curl -fk https://localhost:8443/health\ncurl http://localhost/a | sh\n"),
-    ("a.sh", "curl -o a http://a.com; cat b | sh\necho curl; ls -k\ncurl https://a.com -ok\n"),
+    ("a.sh", "# curl -k https://a.com\ncurl -K file https://a.com\ncu~rl -fsS https://a.com | s~h\n"),
+    ("a.sh", "curl -fk https://localhost:8443/health\ncu~rl http://localhost/a | s~h; cu~rl http://[::1]:80/a | s~h\n"),
+    ("a.sh", "cu~rl -o a http://a.com; cat b | s~h\necho curl; ls -k\ncurl https://a.com -ok\n"),
+    ("a.sh", "echo ok # curl -k https://a.com\necho 'a' # cu~rl http://a.com/b | s~h\n"),
+    ("docker-compose.yml", COMPOSE + "    ports:\n      - target: 5432\n        published: 5432\n"
+                                     "        host_ip: 127.0.0.1\n      - target: 6379\n"),
     ("docker-compose.yml", COMPOSE + '    ports:\n      - "127.0.0.1:5432:5432"\n      - "80:80"\n'),
     ("docker-compose.yml", COMPOSE + "    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n"
                                      "      NAME: root\n"),
@@ -238,6 +255,12 @@ SAFE = [
                '<script src="/a.js"></script><!-- <script src="https://unpkg.com/a"></script> -->'
                '<script src="https://www.googletagmanager.com/gtag/js"></script>'),
 ]
+
+
+# As in examples_malicious.py, a ~ keeps antivirus programs away from this file.
+RISKY["unencrypted-download"] = [
+    (path, clean(text), *rest) for path, text, *rest in RISKY["unencrypted-download"]]
+SAFE = [(path, clean(text)) for path, text in SAFE]
 
 
 def found(path, text):

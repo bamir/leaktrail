@@ -621,8 +621,13 @@ class _Reader:
             pass  # a reference
         elif symbol in _COMPARISONS:
             left = frame.flags | (frame.pending.flags if frame.pending else 0)
+            # A fixed text such as '' only asks whether there is a signature.
+            is_fixed = frame.pending is not None and not left & MAC and (
+                frame.pending.literal is not None
+                or frame.pending.word.lower() in ("null", "false", "true"))
             self._drop(0)
-            frame.compared_to = left if symbol in ("==", "===", "!=", "!==", "<>") else None
+            is_equality = symbol in ("==", "===", "!=", "!==", "<>")
+            frame.compared_to = left if is_equality and not is_fixed else None
         elif symbol in _ARITHMETIC:
             self._drop(EITHER_RANDOM)
         elif symbol == "?":

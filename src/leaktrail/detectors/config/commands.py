@@ -15,9 +15,11 @@ _UNCHECKED = re.compile(
     r"|\bPYTHONHTTPSVERIFY[ =][\"']?0\b"
 )
 _RUN = re.compile(r"\|\s{0,20}(?:sudo\s{1,9})?(?:ba|z|da)?sh\b")
-_PLAIN = re.compile(r"\b(?:curl|wget)\s(?:.{0,300}?\s)?[\"']?http://(?P<host>[^\s/\"':]{1,253})", re.DOTALL)
+_PLAIN = re.compile(r"\b(?:curl|wget)\s(?:.{0,300}?\s)?[\"']?http://(?P<host>\[[0-9a-fA-F:.]{1,45}\]|[^\s/\"':]{1,253})", re.DOTALL)
 _COMMAND_END = re.compile(r"[|;&]|(?<!\\)(?<!\\\r)\n")
-_THIS_COMPUTER = re.compile(r"(?i)\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0)\b|\[::1\]")
+_THIS_COMPUTER = re.compile(r"(?i)(?<![\w-])(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?!\.?[\w-])|\[::1\]")
+_IN_QUOTES = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
+_COMMENT = re.compile(r"(?:^|\s)#")
 
 
 def find(text: str, offset: int = 0) -> Iterator[tuple[int, str, bool]]:
@@ -44,4 +46,5 @@ def find(text: str, offset: int = 0) -> Iterator[tuple[int, str, bool]]:
 
 def _is_comment(text: str, position: int) -> bool:
     start = text.rfind("\n", max(0, position - 500), position) + 1
-    return text[max(start, position - 500) : position].lstrip().startswith("#")
+    before = text[max(start, position - 500) : position]
+    return bool(_COMMENT.search(_IN_QUOTES.sub("", before)))

@@ -180,6 +180,7 @@ RISKY = {
 SAFE = [
     "if (hash_equals(hash_hmac('sha256', $b, $k), $_SERVER['HTTP_X_SIG'])) { f(); }",
     "$s = hash_hmac('sha256', $b, $k); if ($s === '' || $s == null || $a == $b) { f(); }",
+    "$s = hash_hmac('sha256', $b, $k); if ('' === $s || false !== $s || $a && null == $s) { f(); }",
     "if (hash('sha256', $b) == $c) { f(); }",
     "Post::create($request->validated()); Post::create($request->only(['a']));",
     "Post::create(['a' => $request->input('a')]); $d = $request->all(); Post::create(['a' => $d['a']]);",

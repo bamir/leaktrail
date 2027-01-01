@@ -38,7 +38,8 @@ def find(text: str, path: str) -> Iterator[tuple[int, str, bool]]:
             if source and not is_stage and _is_unpinned(image):
                 yield start, "cfg-docker-unpinned-image", True
         elif word == "USER":
-            user, user_start = rest.split()[0], found.start(1)
+            if rest:
+                user, user_start = rest.split()[0], found.start(1)
         else:
             does_run = True
     if start < 0 or "$" in (user or ""):

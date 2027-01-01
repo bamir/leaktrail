@@ -231,6 +231,7 @@ SAFE = [
     "import hmac\nhmac.compare_digest(hmac.new(k, b, h).hexdigest(), request.headers['X-Sig'])",
     'import hmac\nif hmac.compare_digest(hmac.new(k, b, h).hexdigest(), a) == True: pass',
     "import hmac\na = hmac.new(k, b, h).hexdigest()\nif a == '' or a == None or len(a) == n: pass",
+    "import hmac\na = hmac.new(k, b, h).hexdigest()\nif '' == a or c and None != a: pass",
     'import hmac\na = hmac.new(k, b, h).digest()\nc = hmac.new(k, d, h).digest()\nif a == c: pass',
     'import hashlib\nif hashlib.sha256(b).hexdigest() == expected: pass',
     'DEBUG = True',

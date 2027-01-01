@@ -11,7 +11,7 @@ _DATABASE_PORTS = frozenset((
     "1433", "2375", "3306", "5432", "5984", "6379", "9200", "11211", "27017",
 ))
 _PORT = re.compile(r"(?:(\[[0-9a-f:.]{1,45}\]|[\w.-]{1,99}):)?(\d{1,5}):(\d{1,5})(?:/tcp)?")
-_LOCAL = re.compile(r"(?i)127\.|localhost|\[::1\]")
+_LOCAL = re.compile(r"(?i)127\.|localhost|\[?::1\]?$")
 _PASSWORD = re.compile(r"(?i)(?:password|passwd|_pass|_pwd)$")
 _DEFAULTS = frozenset(
     "admin administrator password passw0rd root toor postgres mysql guest test changeme "
@@ -28,6 +28,7 @@ _DANGEROUS_RIGHTS = frozenset(("ALL", "SYS_ADMIN", "CAP_SYS_ADMIN"))
 
 
 def find_compose(text: str, path: str) -> Iterator[tuple[int, str, bool]]:
+    ports: dict[tuple[str | int, ...], dict[str, tuple[str, int]]] = {}  # written as objects
     for entry in yaml.read(text):
         key, value, start = entry.key, entry.value, entry.start
         if key == "privileged" and value == "true":
@@ -40,6 +41,8 @@ def find_compose(text: str, path: str) -> Iterator[tuple[int, str, bool]]:
             _SOCKET.search(value)
         ):
             yield start, "cfg-container-socket", True
+        elif entry.path[-3:-2] == ("ports",) and key in ("target", "published", "host_ip"):
+            ports.setdefault(entry.path[:-1], {})[key] = value, start
         elif key == "ports":
             for port in yaml.texts(value):
                 published = _PORT.fullmatch(port)
@@ -53,6 +56,11 @@ def find_compose(text: str, path: str) -> Iterator[tuple[int, str, bool]]:
                 key, _, value = value.partition("=")
             if _has_known_password(key, value):
                 yield start, "cfg-default-password", False
+    for port in ports.values():
+        target, start = port.get("target", ("", 0))
+        address = port.get("host_ip", ("", 0))[0]
+        if target in _DATABASE_PORTS and "published" in port and not _LOCAL.match(address):
+            yield start, "cfg-database-port", False
 
 
 def _has_known_password(name: str, value: str) -> bool:

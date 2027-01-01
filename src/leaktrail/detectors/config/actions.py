@@ -36,7 +36,10 @@ _OPEN_TO_ALL = frozenset((
 _RUNS_THEIR_CODE = frozenset(("pull_request_target", "workflow_run", "issue_comment"))
 # A condition that probably keeps strangers out.
 _GUARD = re.compile(
-    r"(?i)label|author_association|\bactor\b|\.fork\b|full_name|user\.login|head_repository|permission")
+    r"(?i)label|author_association|\.fork\b|full_name|head_repository|permission"
+    # Naming who may run it is a guard. Leaving out one bot is not.
+    r"|(?:\b(?:triggering_)?actor|\buser\.login)\s{0,5}(?:==|\))"
+    r"|==\s{0,5}github\.(?:(?:triggering_)?actor\b|event\.[\w.]{1,60}\.login\b)")
 _ACTION = re.compile(r"([\w.-]{1,100})/[\w./-]{1,300}@([^\s@]{1,200})")
 _COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _VERSION = re.compile(r"(?:[\w.-]{1,60}/)?v?\d[\w.+-]{0,60}")
@@ -72,7 +75,7 @@ def find(text: str, path: str) -> Iterator[tuple[int, str, bool]]:
         elif key == "permissions" and value == "write-all":
             yield entry.start, "cfg-actions-all-permissions", True
         elif key in ("ref", "repository") and names[-2:-1] == ("with",) and (
-            _THEIR_CODE.search(value) and uses.get(names[:-2], "").startswith("actions/checkout@")
+            _THEIR_CODE.search(value)
         ):
             checkouts.append((entry.start, names[:-2]))
         if key == "run" or key == "script" and names[-2:-1] == ("with",):
@@ -87,6 +90,9 @@ def find(text: str, path: str) -> Iterator[tuple[int, str, bool]]:
         yield start, "cfg-actions-script-injection", bool(triggers & _OPEN_TO_ALL)
     if triggers & _RUNS_THEIR_CODE:
         for start, step in checkouts:
+            # The action can be named after its settings.
+            if not uses.get(step, "").startswith("actions/checkout@"):
+                continue
             job = step[:2]
             is_guarded = conditions.get(job, False) or conditions.get(step, False)
             yield start, "cfg-actions-untrusted-checkout", (

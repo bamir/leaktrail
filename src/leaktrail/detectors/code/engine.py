@@ -593,12 +593,15 @@ class Reader:
                     word in _COMPARISONS and (previous or word == "~")
                 ):
                     left = flags | (previous.flags if previous else 0)
+                    # A fixed text such as "" only asks whether there is a signature.
+                    is_fixed = previous is not None and not left & MAC and (
+                        previous.literal is not None or previous.text in _NOTHING)
                     flush()
                     if word == "in":
                         self.scope.checked.update(names)
                     elif word in _EQUALITY:
                         self._compared(tokens, index)
-                        compared_to = left
+                        compared_to = None if is_fixed else left
                     compared = True
                     count += 1
                 elif word in _ARITHMETIC and not (word == "/" and self.keeps_division()):
@@ -624,8 +627,7 @@ class Reader:
             value, index = self.operand(tokens, index)
             flush()
             if compared_to is not None:
-                # A fixed text such as "" only asks whether there is a signature. Two
-                # signatures made here are safe to compare.
+                # The same for a fixed text here. Two signatures made here are safe to compare.
                 if (compared_to ^ value.flags) & MAC and value.literal is None and (
                     value.text not in _NOTHING
                 ):
