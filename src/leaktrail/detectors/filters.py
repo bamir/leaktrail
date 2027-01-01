@@ -44,7 +44,10 @@ _PLACEHOLDER_PATTERNS = (
 _LOCATION = re.compile(
     r"^(?:[a-z][a-z0-9+.-]*://|(?:\.{0,2}|~)/(?:[\w.-]+/)*[\w-]+[.:]?\w*$)"
 )
-_VERSION = re.compile(r"^[\^~<>=v\s]*\d+(?:\.(?:\d+|x|\*))+(?:[-+.\s|].*)?$")
+# Yarn writes a version as "npm:^1.2.3", or "npm:other-name@^1.2.3".
+_VERSION = re.compile(
+    r"^(?:npm:(?:@?[\w./-]{1,100}@)?)?[\^~<>=v\s]*\d+(?:\.(?:\d+|x|\*))+(?:[-+.\s|].*)?$"
+)
 
 _COMMON_WORDS = frozenset(
     "password passwd passphrase pass secret token apikey changeit default none "

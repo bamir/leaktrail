@@ -1302,7 +1302,7 @@ fix = [
 [[rules]]
 id = "password-in-url"
 name = "Password in a web or database address"
-pattern = '''://[^\s:/@"'`<>]{0,100}:([^\s/@"'`<>]{3,200})@[A-Za-z0-9\[]'''
+pattern = '''://(?!\$+env:)[^\s:/@"'`<>]{0,100}:([^\s/@"'`<>]{3,200})@[A-Za-z0-9\[]'''
 keywords = ["://"]
 severity = "high"
 severity_in_tests = "low"
